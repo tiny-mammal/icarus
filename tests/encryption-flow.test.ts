@@ -394,10 +394,10 @@ describe('biometric unlock', () => {
       await biometric.refresh();
       expect(biometric.passwordDue).toBe(false);
 
+      // The lock screen stayed open past the deadline.
       vi.setSystemTime(Date.now() + 120_000);
-      await biometric.refresh();
-      expect(biometric.passwordDue).toBe(true);
       expect(await app.unlockWithBiometrics()).toBe('failed');
+      expect(biometric.passwordDue).toBe(true);
       expect(await app.unlock({ password: PASSWORD })).toBe('ok');
       expect(biometric.passwordDue).toBe(false);
     } finally {

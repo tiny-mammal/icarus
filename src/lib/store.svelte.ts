@@ -190,8 +190,9 @@ class AppStore {
   /** The encrypted diary waiting on the lock screen. */
   lockedVault = $state<VaultRef | null>(null);
   /**
-   * The lock screen shows because the diary was just locked (by the user or
-   * the idle timer), so it does not ask for biometrics on its own.
+   * The diary was just locked in front of the user (by them or the idle
+   * timer), so the lock screen does not ask for biometrics on its own. A lock
+   * while hidden does not count: coming back should ask.
    */
   lockedOnRequest = $state(false);
   /** Minutes of inactivity before locking (0 = never). User preference. */
@@ -654,7 +655,7 @@ class AppStore {
     if (!(await this.settleDiaryWrites())) return false;
     // Nothing is awaited from here to the clear, so no write can start in between.
     if (!this.encrypted || !this.vault || this.busy) return false;
-    await this.showLockScreen(this.vault, true);
+    await this.showLockScreen(this.vault, typeof document === 'undefined' || !document.hidden);
     return true;
   }
 

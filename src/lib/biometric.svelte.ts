@@ -77,7 +77,9 @@ class BiometricUnlock {
    * The master key, once a biometric check releases it. Throws a
    * `BiometricError`; when the key is gone, biometric unlock turns off.
    */
-  async open(prompt: PromptText): Promise<Uint8Array<ArrayBuffer>> {
+  async open(prompt: PromptText, now = Date.now()): Promise<Uint8Array<ArrayBuffer>> {
+    // The lock screen may have been open since before the week ran out.
+    if (this.record && passwordDue(this.record, now)) this.passwordDue = true;
     if (!this.record || !this.ready) throw new BiometricError('unavailable', 'Biometric unlock is not ready');
     try {
       return fromBase64(await this.native.open(this.record.sealed, prompt));

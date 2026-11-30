@@ -166,8 +166,18 @@ class BiometricPlugin(private val activity: Activity) : Plugin(activity) {
       .build()
     activity.runOnUiThread {
       val host = activity as FragmentActivity
-      BiometricPrompt(host, ContextCompat.getMainExecutor(activity), callback)
-        .authenticate(info, BiometricPrompt.CryptoObject(cipher))
+      // Once the activity has saved its state (the app went to the background),
+      // BiometricPrompt silently refuses to show and never calls back.
+      if (host.supportFragmentManager.isStateSaved) {
+        invoke.reject("The app is in the background", "cancelled")
+        return@runOnUiThread
+      }
+      try {
+        BiometricPrompt(host, ContextCompat.getMainExecutor(activity), callback)
+          .authenticate(info, BiometricPrompt.CryptoObject(cipher))
+      } catch (e: Exception) {
+        invoke.reject("Could not show the biometric prompt: ${e.message}", "failed")
+      }
     }
   }
 
