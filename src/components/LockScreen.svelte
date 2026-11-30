@@ -54,7 +54,10 @@
     try {
       const result = await app.unlockWithBiometrics();
       if (result === 'lockout') error = t.privacy.biometricLockout;
-      else if (result === 'failed' && !biometric.invalidated) error = t.privacy.biometricFailed;
+      // A key that is gone, or a password now due, is explained by the notice instead.
+      else if (result === 'failed' && !biometric.invalidated && !biometric.passwordDue) {
+        error = t.privacy.biometricFailed;
+      }
     } finally {
       working = false;
       promptEndedAt = Date.now();
