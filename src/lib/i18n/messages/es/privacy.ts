@@ -114,6 +114,19 @@ export default {
   unlocking: 'Desbloqueando',
   forgotPassword: '¿Olvidaste tu contraseña? Usa la clave de recuperación',
   usePasswordInstead: 'Usar la contraseña',
+
+  // Biometric unlock
+  unlockWithBiometrics: 'Usar huella',
+  biometricEnableOnUnlock: 'Usar la huella la próxima vez',
+  biometricPromptUnlock: 'Desbloquea tu diario',
+  biometricPromptEnable: 'Activar el desbloqueo con huella',
+  biometricUsePassword: 'Usar contraseña',
+  biometricAfterWeek: 'Escribe tu contraseña: hace una semana que no la usas. Después, la huella vuelve a funcionar.',
+  biometricInvalidated:
+    'Las huellas de este dispositivo han cambiado, así que se ha desactivado el desbloqueo con huella.',
+  biometricLockout: 'Demasiados intentos. Usa tu contraseña.',
+  biometricFailed: 'El desbloqueo con huella no ha funcionado. Usa tu contraseña.',
+  couldNotEnableBiometric: 'No se pudo activar el desbloqueo con huella',
   deleteThisDiary: 'Eliminar este diario',
   deleteDiaryTitle: '¿Eliminar este diario?',
   deleteDiaryConfirm: 'Eliminar diario',

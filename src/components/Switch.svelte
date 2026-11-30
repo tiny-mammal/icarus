@@ -19,6 +19,7 @@
   older Android WebViews ignore, leaving the knob hanging off the track.
 -->
 <button
+  type="button"
   class="inline-flex h-6 w-11 shrink-0 items-center rounded-full border px-[3px] transition-colors
     {checked
       ? 'border-faint bg-text'

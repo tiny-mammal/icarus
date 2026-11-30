@@ -114,6 +114,21 @@ export default {
   unlocking: 'Unlocking',
   forgotPassword: 'Forgot your password? Use the recovery key',
   usePasswordInstead: 'Use the password instead',
+
+  // Biometric unlock
+  unlockWithBiometrics: 'Use fingerprint',
+  biometricEnableOnUnlock: 'Use fingerprint next time',
+  /** Title of the system fingerprint prompt. */
+  biometricPromptUnlock: 'Unlock your diary',
+  biometricPromptEnable: 'Turn on fingerprint unlock',
+  /** The prompt's button that dismisses it, back to the password field. */
+  biometricUsePassword: 'Use password',
+  biometricAfterWeek: "Enter your password: it hasn't been used for a week. Then your fingerprint works again.",
+  biometricInvalidated:
+    'The fingerprints on this device changed, so fingerprint unlock was turned off.',
+  biometricLockout: 'Too many attempts. Use your password.',
+  biometricFailed: "Fingerprint unlock didn't work. Use your password.",
+  couldNotEnableBiometric: 'Could not turn on fingerprint unlock',
   deleteThisDiary: 'Delete this diary',
   deleteDiaryTitle: 'Delete this diary?',
   deleteDiaryConfirm: 'Delete diary',

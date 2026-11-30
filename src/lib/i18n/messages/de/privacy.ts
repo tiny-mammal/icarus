@@ -116,6 +116,20 @@ export default {
   unlocking: 'Wird entsperrt',
   forgotPassword: 'Passwort vergessen? Nutze den Wiederherstellungsschlüssel',
   usePasswordInstead: 'Stattdessen das Passwort verwenden',
+
+  // Biometric unlock
+  unlockWithBiometrics: 'Fingerabdruck verwenden',
+  biometricEnableOnUnlock: 'Nächstes Mal den Fingerabdruck verwenden',
+  biometricPromptUnlock: 'Tagebuch entsperren',
+  biometricPromptEnable: 'Entsperren per Fingerabdruck aktivieren',
+  biometricUsePassword: 'Passwort verwenden',
+  biometricAfterWeek:
+    'Gib dein Passwort ein: Du hast es seit einer Woche nicht verwendet. Danach funktioniert dein Fingerabdruck wieder.',
+  biometricInvalidated:
+    'Die Fingerabdrücke auf diesem Gerät haben sich geändert, daher wurde das Entsperren per Fingerabdruck deaktiviert.',
+  biometricLockout: 'Zu viele Versuche. Verwende dein Passwort.',
+  biometricFailed: 'Das Entsperren per Fingerabdruck hat nicht funktioniert. Verwende dein Passwort.',
+  couldNotEnableBiometric: 'Entsperren per Fingerabdruck konnte nicht aktiviert werden',
   deleteThisDiary: 'Dieses Tagebuch löschen',
   deleteDiaryTitle: 'Dieses Tagebuch löschen?',
   deleteDiaryConfirm: 'Tagebuch löschen',

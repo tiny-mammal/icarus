@@ -45,6 +45,39 @@ async function reload() {
 }
 vi.mock('../src/lib/log', () => ({ devError: vi.fn() }));
 
+// A device's biometric key: "sealing" keeps the secret in the clear, and the
+// next check succeeds or fails as `outcome` says.
+const device = vi.hoisted(() => ({
+  state: 'unavailable' as 'ready' | 'unavailable',
+  keyAlive: false,
+  outcome: 'ok' as 'ok' | 'cancelled' | 'lockout',
+}));
+vi.mock('../src/lib/biometric-native', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/biometric-native')>();
+  const check = () => {
+    if (device.outcome !== 'ok') throw new actual.BiometricError(device.outcome, device.outcome);
+  };
+  return {
+    ...actual,
+    nativeBiometric: () => ({
+      status: async () => device.state,
+      seal: async (secret: string) => {
+        check();
+        device.keyAlive = true;
+        return { iv: 'iv', data: secret };
+      },
+      open: async (sealed: { data: string }) => {
+        if (!device.keyAlive) throw new actual.BiometricError('invalidated', 'gone');
+        check();
+        return sealed.data;
+      },
+      forget: async () => {
+        device.keyAlive = false;
+      },
+    }),
+  };
+});
+
 const PASSWORD = 'correct horse battery';
 
 beforeEach(async () => {
@@ -55,6 +88,7 @@ beforeEach(async () => {
     by: (compute: () => unknown) => compute(),
   }));
   backup.saved.length = 0;
+  Object.assign(device, { state: 'unavailable', keyAlive: false, outcome: 'ok' });
 });
 
 async function encryptedApp() {
@@ -299,5 +333,111 @@ describe('encrypted diary flow', () => {
     expect(app.encrypted).toBe(true);
     expect(app.entries.map((entry) => entry.title)).toEqual(['Imported secret']);
     expect(await storage.getItem('drafts', 'drafts')).toBeNull();
+  });
+});
+
+describe('biometric unlock', () => {
+  const WEEK = 7 * 86_400_000;
+
+  /** An encrypted diary with biometric unlock on, locked. */
+  async function biometricApp() {
+    device.state = 'ready';
+    const { app } = await encryptedApp();
+    const { biometric } = await import('../src/lib/biometric.svelte');
+    await biometric.refresh();
+    expect(await app.setBiometricUnlock(true)).toBe('ok');
+    expect(await app.lock()).toBe(true);
+    expect(biometric.ready).toBe(true);
+    return { app, biometric };
+  }
+
+  it('opens the diary with a biometric check, and the password still works', async () => {
+    const { app } = await biometricApp();
+    expect(await app.unlockWithBiometrics()).toBe('ok');
+    expect(app.view).toBe('main');
+    expect(app.entries.map((entry) => entry.title)).toEqual(['First entry']);
+
+    await app.lock();
+    expect(await app.unlock({ password: PASSWORD })).toBe('ok');
+  });
+
+  it('keeps the sealed key beside the diary, never in the file', async () => {
+    await biometricApp();
+    const record = await backup.memory.getItem<{ sealed: { data: string } }>('settings', 'biometricUnlock');
+    expect(record).not.toBeNull();
+    expect(await backup.memory.readVault({ kind: 'app' })).not.toContain(record!.sealed.data);
+  });
+
+  it('stays locked when the check is cancelled or locked out', async () => {
+    const { app } = await biometricApp();
+    device.outcome = 'cancelled';
+    expect(await app.unlockWithBiometrics()).toBe('cancelled');
+    device.outcome = 'lockout';
+    expect(await app.unlockWithBiometrics()).toBe('lockout');
+    expect(app.view).toBe('locked');
+  });
+
+  it('still opens with biometrics after the app restarts', async () => {
+    await biometricApp();
+    await reload();
+    const { app } = await import('../src/lib/store.svelte');
+    await app.init();
+    expect(app.view).toBe('locked');
+    expect(await app.unlockWithBiometrics()).toBe('ok');
+  });
+
+  it('asks for the password once a week', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { app, biometric } = await biometricApp();
+      vi.setSystemTime(Date.now() + WEEK - 60_000);
+      await biometric.refresh();
+      expect(biometric.passwordDue).toBe(false);
+
+      // The lock screen stayed open past the deadline.
+      vi.setSystemTime(Date.now() + 120_000);
+      expect(await app.unlockWithBiometrics()).toBe('failed');
+      expect(biometric.passwordDue).toBe(true);
+      expect(await app.unlock({ password: PASSWORD })).toBe('ok');
+      expect(biometric.passwordDue).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('turns itself off when the biometric key is gone', async () => {
+    const { app, biometric } = await biometricApp();
+    device.keyAlive = false; // e.g. a new fingerprint was enrolled
+    expect(await app.unlockWithBiometrics()).toBe('failed');
+    expect(biometric.invalidated).toBe(true);
+    expect(biometric.enabled).toBe(false);
+    expect(await backup.memory.getItem('settings', 'biometricUnlock')).toBeNull();
+
+    expect(await app.unlock({ password: PASSWORD })).toBe('ok');
+    expect(biometric.invalidated).toBe(false);
+  });
+
+  it('refuses a sealed key that does not open this diary', async () => {
+    const { app, biometric } = await biometricApp();
+    const record = (await backup.memory.getItem<{ sealed: { data: string } }>('settings', 'biometricUnlock'))!;
+    const { randomBytes, toBase64 } = await import('../src/lib/crypto/encoding');
+    await backup.memory.setItem('settings', 'biometricUnlock', {
+      ...record,
+      sealed: { ...record.sealed, data: toBase64(randomBytes(32)) },
+    });
+    await biometric.refresh();
+
+    expect(await app.unlockWithBiometrics()).toBe('failed');
+    expect(app.view).toBe('locked');
+    expect(biometric.invalidated).toBe(true);
+  });
+
+  it('is forgotten with the encryption it belongs to', async () => {
+    const { app, biometric } = await biometricApp();
+    await app.unlock({ password: PASSWORD });
+    expect(await app.disableEncryption(PASSWORD)).toBe('ok');
+    expect(biometric.enabled).toBe(false);
+    expect(device.keyAlive).toBe(false);
+    expect(await backup.memory.getItem('settings', 'biometricUnlock')).toBeNull();
   });
 });

@@ -44,6 +44,22 @@ setup. Lose both and the diary is gone.
 The diary locks after a period of inactivity, and optionally when the window
 is hidden.
 
+### Fingerprint unlock (Android)
+
+Optional, from Settings → Privacy. Turning it on seals the master key with an
+AES key in the Android Keystore that only a strong (class 3) biometric check
+can use, once per use. The sealed key stays in `settings.json` on that device,
+never in the diary file, so backups and other devices still need the password.
+Enrolling a new fingerprint destroys the Keystore key, and the app then asks
+for the password and turns fingerprint unlock off.
+
+The password is still needed after a week without it, so it is not
+forgotten: there is no reset. After a restart the phone asks for its own PIN
+first, and the Keystore key only works once it has.
+
+iOS and macOS are not supported yet: a biometric-protected Keychain item needs
+an app signed with an Apple developer team, and Icarus has no iOS build.
+
 Turning encryption on, or changing the password or recovery key, erases the
 daily copies, so none stays readable without the current password. If that
 fails, the app says so and retries on every unlock and save until it succeeds.

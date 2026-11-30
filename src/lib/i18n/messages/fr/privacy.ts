@@ -114,6 +114,20 @@ export default {
   unlocking: 'Déverrouillage',
   forgotPassword: 'Mot de passe oublié ? Utilisez la clé de récupération',
   usePasswordInstead: 'Utiliser le mot de passe à la place',
+
+  // Biometric unlock
+  unlockWithBiometrics: "Utiliser l'empreinte",
+  biometricEnableOnUnlock: "Utiliser l'empreinte la prochaine fois",
+  biometricPromptUnlock: 'Déverrouillez votre journal',
+  biometricPromptEnable: "Activer le déverrouillage par empreinte",
+  biometricUsePassword: 'Utiliser le mot de passe',
+  biometricAfterWeek:
+    "Saisissez votre mot de passe : il n'a pas été utilisé depuis une semaine. Ensuite, votre empreinte fonctionnera à nouveau.",
+  biometricInvalidated:
+    'Les empreintes de cet appareil ont changé, le déverrouillage par empreinte a donc été désactivé.',
+  biometricLockout: 'Trop de tentatives. Utilisez votre mot de passe.',
+  biometricFailed: "Le déverrouillage par empreinte n'a pas fonctionné. Utilisez votre mot de passe.",
+  couldNotEnableBiometric: "Impossible d'activer le déverrouillage par empreinte",
   deleteThisDiary: 'Supprimer ce journal',
   deleteDiaryTitle: 'Supprimer ce journal ?',
   deleteDiaryConfirm: 'Supprimer le journal',

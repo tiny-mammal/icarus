@@ -9,6 +9,7 @@ import { SPELL_WORDS_ITEM } from './storage/types';
 import { parseLengthCount, type LengthCount } from './text-count';
 import { parseSearchOrder, type SearchOrder } from './search';
 import { isLocale, type Locale } from './i18n/locales';
+import type { SealedSecret } from './biometric-native';
 
 export type { DateFormat, WeekStart, LengthCount, SearchOrder };
 
@@ -92,6 +93,37 @@ export async function getSavedLockWhenHidden(): Promise<boolean> {
 
 export async function setSavedLockWhenHidden(enabled: boolean): Promise<void> {
   await storage.setItem(STORE, 'lockWhenHidden', enabled);
+}
+
+/**
+ * Biometric unlock on this device (see `biometric.svelte.ts`): the master key
+ * sealed by the native biometric key, which only a biometric check can open,
+ * so it may stay readable while the diary is locked.
+ */
+export interface BiometricRecord {
+  sealed: SealedSecret;
+  /** When the password (or recovery key) last opened the diary. */
+  passwordAt: number;
+}
+
+function isBiometricRecord(value: unknown): value is BiometricRecord {
+  const v = value as Partial<BiometricRecord> | null;
+  return (
+    !!v &&
+    typeof v.sealed?.iv === 'string' &&
+    typeof v.sealed.data === 'string' &&
+    Number.isFinite(v.passwordAt)
+  );
+}
+
+export async function getSavedBiometric(): Promise<BiometricRecord | null> {
+  const value = await storage.getItem<unknown>(STORE, 'biometricUnlock');
+  return isBiometricRecord(value) ? value : null;
+}
+
+export async function setSavedBiometric(record: BiometricRecord | null): Promise<void> {
+  if (record) await storage.setItem(STORE, 'biometricUnlock', record);
+  else await storage.removeItem(STORE, 'biometricUnlock');
 }
 
 /** How day labels are written throughout the app (defaults to the system locale). */

@@ -6,7 +6,9 @@
    * of three controls: a switch for on/off, a segmented control for two short
    * choices, a select for more.
    */
+  import { onMount } from 'svelte';
   import { app } from '../lib/store.svelte';
+  import { biometric } from '../lib/biometric.svelte';
   import { DATE_FORMATS, longDayLabel, timeAgo, type DateFormat } from '../lib/date';
   import { dateFormat, fmt, i18n, languageList, languageName, systemLocale, t } from '../lib/i18n/index.svelte';
   import { LOCALES, LOCALE_NAMES, type Locale } from '../lib/i18n/locales';
@@ -30,6 +32,19 @@
 
   // Local confirmation step for the destructive vault action.
   let confirmForget = $state(false);
+  // A fingerprint may have been added or removed since Settings last opened.
+  onMount(() => void biometric.refresh());
+  let biometricWorking = $state(false);
+
+  async function setBiometric(on: boolean) {
+    if (biometricWorking) return;
+    biometricWorking = true;
+    try {
+      await app.setBiometricUnlock(on);
+    } finally {
+      biometricWorking = false;
+    }
+  }
   // The personal dictionary opens over Settings, so closing it returns here.
   let dictionaryOpen = $state(false);
   let spellcheckOpen = $state(false);
@@ -295,6 +310,21 @@
         <SettingsRow label={t.settings.lockWhenHidden} hint={t.settings.lockWhenHiddenHint}>
           <Switch checked={app.lockWhenHidden} label={t.settings.lockWhenHidden} onchange={(on) => app.setLockWhenHidden(on)} />
         </SettingsRow>
+        {#if biometric.state !== 'unavailable'}
+          {@const enrolled = biometric.state === 'ready'}
+          <SettingsRow
+            label={t.settings.biometricUnlock}
+            hint={enrolled ? t.settings.biometricUnlockHint : t.settings.biometricNotEnrolled}
+            disabled={!enrolled && !biometric.enabled}
+          >
+            <Switch
+              checked={biometric.enabled}
+              label={t.settings.biometricUnlock}
+              onchange={setBiometric}
+              disabled={biometricWorking || (!enrolled && !biometric.enabled)}
+            />
+          </SettingsRow>
+        {/if}
         <SettingsRow label={t.settings.changePassword} onclick={() => openPrivacy(() => (app.privacyDialog = 'password'))} />
         <SettingsRow
           label={t.settings.newRecoveryKey}
