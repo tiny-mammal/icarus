@@ -165,3 +165,76 @@ for (const [device, viewport] of Object.entries(VIEWPORTS)) {
     });
   }
 }
+
+/**
+ * Fingerprint unlock, on the dev server's fake biometrics (`?debug=biometric`,
+ * where a confirm() stands in for the system prompt). Phone only, like the
+ * feature, and it needs Web Crypto: run with `ICARUS_E2E_HOST=127.0.0.1`.
+ */
+const BIOMETRIC_SCENES: Record<string, (page: Page) => Promise<void>> = {
+  'biometric-settings': async (page) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('switch', { name: 'Unlock with fingerprint' }).scrollIntoViewIfNeeded();
+  },
+  // A reload asks for the fingerprint at once; this capture is after "Use password".
+  'biometric-lock': async (page) => {
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await page.reload();
+    await page.getByRole('button', { name: 'Use fingerprint' }).waitFor();
+  },
+  // Off: the lock screen offers to turn it on with the password.
+  'biometric-offer': async (page) => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('switch', { name: 'Unlock with fingerprint' }).click();
+    await page.getByRole('button', { name: /^Lock now/ }).click();
+    await page.getByRole('switch', { name: 'Use fingerprint next time' }).click();
+  },
+  'biometric-week': async (page) => {
+    await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('icarus-diary');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const store = () => db.transaction('settings', 'readwrite').objectStore('settings');
+      const record = await new Promise<{ passwordAt: number }>((resolve) => {
+        const request = store().get('biometricUnlock');
+        request.onsuccess = () => resolve(request.result);
+      });
+      await new Promise((resolve) => {
+        store().put({ ...record, passwordAt: Date.now() - 8 * 86_400_000 }, 'biometricUnlock').onsuccess = resolve;
+      });
+      db.close();
+    });
+    await page.reload();
+    await page.getByText(/hasn't been used for a week/).waitFor();
+  },
+};
+
+for (const [scene, show] of Object.entries(BIOMETRIC_SCENES)) {
+  test(`${scene} on phone`, async ({ page }) => {
+    await page.setViewportSize(VIEWPORTS.phone);
+    await page.goto('/?debug=biometric');
+    test.skip(!(await page.evaluate(() => isSecureContext)), 'Web Crypto needs a secure context');
+    await page.getByRole('button', { name: 'Start a new diary' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Password', { exact: true }).fill('correct horse battery staple');
+    await page.getByLabel('Repeat password').fill('correct horse battery staple');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    const recoveryKey = (await page.getByTestId('recovery-key').getAttribute('data-key'))!;
+    await page.getByLabel(/type its last four characters/).fill(recoveryKey.slice(-4));
+    await page.getByRole('button', { name: 'Create encrypted diary' }).click();
+    await page.getByRole('button', { name: 'Open diary' }).click();
+    // Turning it on asks for a fingerprint (accepted here).
+    await page.getByRole('button', { name: 'Settings' }).click();
+    page.once('dialog', (dialog) => void dialog.accept());
+    const toggle = page.getByRole('switch', { name: 'Unlock with fingerprint' });
+    await toggle.click();
+    await test.expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await hideToasts(page);
+    await show(page);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${DIR}/${scene}-phone.png` });
+  });
+}

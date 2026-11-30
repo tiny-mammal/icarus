@@ -8,7 +8,9 @@
  *  - by a key derived from a random 160-bit recovery key with HKDF (the
  *    recovery key is already high-entropy, so no stretching is needed).
  * Changing the password or the recovery key only rewraps the master key; the
- * diary and drafts never need re-encrypting.
+ * diary and drafts never need re-encrypting. A device may also keep the master
+ * key under its own biometric-protected key (`../biometric.svelte.ts`), outside
+ * the file.
  *
  * Each ciphertext is bound to its purpose through GCM additional data, so a
  * sealed draft list cannot be swapped in for the diary (or vice versa).
@@ -187,7 +189,8 @@ async function recoveryKeyFrom(secret: Uint8Array<ArrayBuffer>, salt: string): P
   );
 }
 
-async function masterBytes(keys: VaultKeys): Promise<Uint8Array<ArrayBuffer>> {
+/** The raw master key, e.g. to keep it under a device key (biometric unlock). */
+export async function masterBytes(keys: VaultKeys): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await crypto.subtle.exportKey('raw', keys.master));
 }
 
@@ -254,6 +257,22 @@ export async function unlockWithRecoveryKey(keyring: Keyring, recoveryKey: strin
   const kek = await recoveryKeyFrom(secret, keyring.recovery.kdf.salt);
   const raw = await open(kek, 'key/recovery', keyring.recovery, () => new WrongSecretError());
   return { master: await aesKey(raw, true), keyring };
+}
+
+/**
+ * Open the diary in `text` with its raw master key, kept outside the file
+ * (biometric unlock). The key is proven against the diary itself, so a key
+ * left over from a diary that was since replaced fails like a wrong password.
+ */
+export async function unlockWithMasterKey(
+  text: string,
+  raw: Uint8Array<ArrayBuffer>,
+): Promise<VaultKeys> {
+  const file = parseEncryptedVault(text);
+  if (raw.length !== KEY_BYTES) throw new WrongSecretError();
+  const master = await aesKey(raw, true);
+  await open(master, 'vault', file.payload, () => new WrongSecretError());
+  return { master, keyring: file.keyring };
 }
 
 /** The same master key, now opened by `password` instead of the old one. */

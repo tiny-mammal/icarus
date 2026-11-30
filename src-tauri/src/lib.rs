@@ -3,11 +3,13 @@
 //! All diarying logic lives in the TypeScript frontend; the Rust side only
 //! registers the official plugins the app relies on (filesystem, native
 //! dialogs, mobile haptics and the system-opener used to launch
-//! external links from diary entries in the user's default browser). The app
+//! external links from diary entries in the user's default browser), plus the
+//! bridge to native biometric unlock (`biometric.rs`). The app
 //! is fully local-first: the only network request is the opt-in update check
 //! in `updates.rs`, which is off unless the user turns it on. The diary, drafts
 //! and settings live in the app's private data directory (`diary_dir.rs`).
 
+mod biometric;
 mod diary_dir;
 mod updates;
 
@@ -52,9 +54,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(biometric::init())
         .manage(diary_dir)
         .invoke_handler(tauri::generate_handler![
             updates::latest_release,
+            biometric::biometric,
             diary_dir::diary_dir,
             diary_dir::write_diary_file,
             diary_dir::remove_diary_file,

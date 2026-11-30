@@ -163,3 +163,26 @@ test('a plain diary can be protected later from Settings', async ({ page }) => {
   await settings.getByRole('button', { name: /Lock now/ }).click();
   await expect(page.getByRole('heading', { name: 'Diary locked' })).toBeVisible();
 });
+
+test('turns on fingerprint unlock from the lock screen, then unlocks with it', async ({ page }) => {
+  // The dev server's fake biometrics: a confirm() stands in for the system prompt.
+  await page.goto('/?debug=biometric');
+  test.skip(!(await isSecure(page)), 'Web Crypto needs a secure context');
+  await page.getByRole('button', { name: 'Start a new diary' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await choosePassword(page, 'Create encrypted diary');
+  await page.getByRole('button', { name: 'Open diary' }).click();
+  await writeEntry(page, 'Opened by a finger');
+
+  await page.getByRole('button', { name: 'Lock diary' }).click();
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('switch', { name: 'Use fingerprint next time' }).click();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(page.getByRole('button', { name: /entry: Opened by a finger$/ })).toBeVisible();
+
+  // A reload asks for the fingerprint straight away.
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(page.getByRole('button', { name: /entry: Opened by a finger$/ })).toBeVisible();
+});

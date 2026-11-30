@@ -114,6 +114,19 @@ export default {
   unlocking: 'Sblocco in corso',
   forgotPassword: 'Hai dimenticato la password? Usa la chiave di recupero',
   usePasswordInstead: 'Usa invece la password',
+
+  // Biometric unlock
+  unlockWithBiometrics: "Usa l'impronta",
+  biometricEnableOnUnlock: "Usa l'impronta la prossima volta",
+  biometricPromptUnlock: 'Sblocca il tuo diario',
+  biometricPromptEnable: "Attiva lo sblocco con l'impronta",
+  biometricUsePassword: 'Usa la password',
+  biometricAfterWeek: "Inserisci la password: non la usi da una settimana. Poi l'impronta funzionerà di nuovo.",
+  biometricInvalidated:
+    "Le impronte di questo dispositivo sono cambiate, quindi lo sblocco con l'impronta è stato disattivato.",
+  biometricLockout: 'Troppi tentativi. Usa la password.',
+  biometricFailed: "Lo sblocco con l'impronta non ha funzionato. Usa la password.",
+  couldNotEnableBiometric: "Impossibile attivare lo sblocco con l'impronta",
   deleteThisDiary: 'Elimina questo diario',
   deleteDiaryTitle: 'Eliminare questo diario?',
   deleteDiaryConfirm: 'Elimina diario',

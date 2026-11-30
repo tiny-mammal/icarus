@@ -24,6 +24,7 @@ import {
   openValue,
   parseEncryptedVault,
   sealValue,
+  unlockWithMasterKey,
   unlockWithPassword,
   unlockWithRecoveryKey,
   type VaultKeys,
@@ -41,7 +42,11 @@ import {
   type VaultRef,
 } from './types';
 
-export type UnlockSecret = { password: string } | { recoveryKey: string };
+export type UnlockSecret =
+  | { password: string }
+  | { recoveryKey: string }
+  /** The raw master key, released by a biometric check. */
+  | { masterKey: Uint8Array<ArrayBuffer> };
 
 export interface VaultEncryption {
   /** Whether an encrypted vault (or specifically `ref`) is unlocked. */
@@ -53,8 +58,9 @@ export interface VaultEncryption {
    */
   keepSessionFor(ref: VaultRef | null): void;
   /**
-   * Open the vault's keyring with a password or recovery key, then finish any
-   * protection left pending: seal plain private items, erase stale copies.
+   * Open the vault with a password, a recovery key or (biometric unlock) the
+   * master key itself, then finish any protection left pending: seal plain
+   * private items, erase stale copies.
    */
   unlock(ref: VaultRef, secret: UnlockSecret): Promise<void>;
   /**
@@ -207,10 +213,13 @@ export function withEncryption(base: StorageBackend): SecureStorage {
     },
 
     async unlock(ref, secret) {
-      const { keyring } = parseEncryptedVault(await base.readVault(ref));
+      const text = await base.readVault(ref);
+      const { keyring } = parseEncryptedVault(text);
       const keys = 'password' in secret
         ? await unlockWithPassword(keyring, secret.password)
-        : await unlockWithRecoveryKey(keyring, secret.recoveryKey);
+        : 'recoveryKey' in secret
+          ? await unlockWithRecoveryKey(keyring, secret.recoveryKey)
+          : await unlockWithMasterKey(text, secret.masterKey);
       setSession({ ref, keys });
       // Never lets a cleanup failure keep the user out of the diary; the next
       // unlock tries again.

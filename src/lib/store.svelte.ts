@@ -41,9 +41,11 @@ import {
   createVaultKeys,
   encryptionSupported,
   isEncryptedVault,
+  masterBytes,
   replaceRecoveryKey,
   type VaultKeys,
 } from './crypto/vault';
+import { BiometricError, biometric } from './biometric.svelte';
 import {
   getSavedWeekStart,
   getSavedDateFormat,
@@ -93,6 +95,14 @@ function corruptVaultMessage(err: CorruptVaultError): string {
 
 /** Outcome of a password-gated action, so dialogs can show the right message. */
 export type SecretResult = 'ok' | 'wrong-secret' | 'failed';
+/** How a biometric unlock (or turning it on) ended; `lockout` is too many tries. */
+export type BiometricResult = 'ok' | 'cancelled' | 'lockout' | 'failed';
+
+function biometricFailure(caller: string, err: unknown): BiometricResult {
+  if (err instanceof BiometricError && (err.code === 'cancelled' || err.code === 'lockout')) return err.code;
+  devError(`${caller}: the biometric check failed`, err);
+  return 'failed';
+}
 
 /** Rewrapped keys waiting for the user to confirm they saved a recovery key. */
 type PendingKeys =
@@ -179,6 +189,11 @@ class AppStore {
   encrypted = $state(false);
   /** The encrypted diary waiting on the lock screen. */
   lockedVault = $state<VaultRef | null>(null);
+  /**
+   * The lock screen shows because the diary was just locked (by the user or
+   * the idle timer), so it does not ask for biometrics on its own.
+   */
+  lockedOnRequest = $state(false);
   /** Minutes of inactivity before locking (0 = never). User preference. */
   autoLockMinutes = $state<AutoLockMinutes>(15);
   /** Lock as soon as the window is hidden. User preference. */
@@ -545,6 +560,7 @@ class AppStore {
       return false;
     }
     if (replaces) await this.eraseReplacedItems();
+    await biometric.disable();
     await this.showLockScreen(ref);
     return true;
   }
@@ -609,12 +625,15 @@ class AppStore {
     this.toasts = [];
   }
 
-  private async showLockScreen(ref: VaultRef): Promise<void> {
+  private async showLockScreen(ref: VaultRef, onRequest = false): Promise<void> {
     storage.encryption.lock();
     this.clearDiaryFromMemory();
     this.vault = null;
     this.encrypted = false;
     this.lockedVault = ref;
+    this.lockedOnRequest = onRequest;
+    // Known before the lock screen shows, so it can lead with biometrics.
+    await biometric.refresh();
     this.view = 'locked';
     this.ready = true;
   }
@@ -635,7 +654,7 @@ class AppStore {
     if (!(await this.settleDiaryWrites())) return false;
     // Nothing is awaited from here to the clear, so no write can start in between.
     if (!this.encrypted || !this.vault || this.busy) return false;
-    await this.showLockScreen(this.vault);
+    await this.showLockScreen(this.vault, true);
     return true;
   }
 
@@ -663,13 +682,18 @@ class AppStore {
     try {
       await storage.encryption.unlock(ref, secret);
     } catch (err) {
-      if (err instanceof WrongSecretError) return 'wrong-secret';
+      if (err instanceof WrongSecretError) {
+        // A sealed key that no longer opens the diary is of no use.
+        if ('masterKey' in secret) await biometric.invalidate();
+        return 'wrong-secret';
+      }
       devError('unlock: could not open the keyring', err);
       this.toast('error', err instanceof CorruptVaultError ? corruptVaultMessage(err) : t.privacy.couldNotReadDiary);
       return 'failed';
     } finally {
       this.busy = false;
     }
+    if (!('masterKey' in secret)) await biometric.passwordUsed();
     if (!(await this.loadVault(ref))) {
       storage.encryption.lock();
       return 'failed';
@@ -679,6 +703,36 @@ class AppStore {
       if (await this.rekey(keys)) this.toast('success', t.privacy.passwordChanged);
     }
     return 'ok';
+  }
+
+  /** Unlock the diary on the lock screen with biometrics, if they are on and allowed. */
+  async unlockWithBiometrics(): Promise<BiometricResult> {
+    let masterKey: Uint8Array<ArrayBuffer>;
+    try {
+      masterKey = await biometric.open({ title: t.privacy.biometricPromptUnlock, cancel: t.privacy.biometricUsePassword });
+    } catch (err) {
+      return biometricFailure('unlockWithBiometrics', err);
+    }
+    const result = await this.unlock({ masterKey });
+    return result === 'ok' ? 'ok' : 'failed';
+  }
+
+  /** Turn biometric unlock on (after a biometric check) or off for the open diary. */
+  async setBiometricUnlock(on: boolean): Promise<BiometricResult> {
+    if (!on) {
+      await biometric.disable();
+      return 'ok';
+    }
+    if (!this.encrypted) return 'failed';
+    try {
+      const masterKey = await masterBytes(storage.encryption.currentKeys());
+      await biometric.enable(masterKey, { title: t.privacy.biometricPromptEnable, cancel: t.common.cancel });
+      return 'ok';
+    } catch (err) {
+      const result = biometricFailure('setBiometricUnlock', err);
+      if (result !== 'cancelled') this.toast('error', t.privacy.couldNotEnableBiometric);
+      return result;
+    }
   }
 
   // --- encryption management ----------------------------------------------
@@ -709,6 +763,9 @@ class AppStore {
     try {
       await storage.encryption.enable(ref, serializeIcs(opened), pending.keys);
       if (diary?.replaces) await this.eraseReplacedItems();
+      // A new master key: any sealed one is stale, and the password was just chosen.
+      await biometric.disable();
+      await biometric.passwordUsed();
       this.pendingKeys = null;
       if (diary) {
         this.pendingDiary = null;
@@ -776,7 +833,9 @@ class AppStore {
     const checked = await this.checkPassword(current);
     if (checked !== 'ok') return checked;
     const keys = await changePassword(storage.encryption.currentKeys(), next);
-    return (await this.rekey(keys)) ? 'ok' : 'failed';
+    if (!(await this.rekey(keys))) return 'failed';
+    await biometric.passwordUsed();
+    return 'ok';
   }
 
   /**
@@ -808,6 +867,7 @@ class AppStore {
     try {
       await storage.encryption.disable(ref, serializeIcs(this.diary), password);
       this.encrypted = false;
+      await biometric.disable();
       return 'ok';
     } catch (err) {
       if (err instanceof WrongSecretError) return 'wrong-secret';
@@ -1708,6 +1768,7 @@ class AppStore {
       return;
     }
     storage.encryption.keepSessionFor(null);
+    await biometric.disable();
     this.clearDiaryFromMemory();
     this.vault = null;
     this.lockedVault = null;
