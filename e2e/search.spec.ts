@@ -68,14 +68,16 @@ test('closing an opened result brings the results back where they were left', as
   await expect(field).toHaveValue('walk');
 });
 
-test('results can be listed oldest first, and go back to newest once left', async ({ page }) => {
+test('the sort menu orders one search through its query', async ({ page }) => {
   await importPlainIcs(page, manyMatchesIcs(3));
   const field = await openSearch(page);
   await field.fill('walk');
 
   const titles = page.getByRole('banner').getByRole('listitem');
   await expect(titles.first()).toContainText('Evening walk 2');
-  await page.getByRole('button', { name: 'Newest first, show oldest first' }).click();
+  await page.getByRole('button', { name: 'Sort results, now Newest first' }).click();
+  await page.getByRole('menuitemradio', { name: /^Oldest first/ }).click();
+  await expect(field).toHaveValue('walk sort:oldest');
   await expect(titles.first()).toContainText('Evening walk 0');
   await expect(field).toBeFocused();
 
@@ -83,7 +85,7 @@ test('results can be listed oldest first, and go back to newest once left', asyn
   await field.press('Enter');
   await expect(page.getByRole('complementary').getByRole('article')).toContainText('Evening walk 0');
 
-  // The query stays with the open entry; clearing it leaves the search.
+  // The sort goes with the query: a new search starts newest first again.
   await (await openSearch(page)).fill('');
   await field.fill('walk');
   await expect(titles.first()).toContainText('Evening walk 2');
@@ -102,8 +104,10 @@ test('the search order preference sets where each search starts', async ({ page 
   const titles = page.getByRole('banner').getByRole('listitem');
   await expect(titles.first()).toContainText('Evening walk 0');
 
-  // The results list still flips it for this search only.
-  await page.getByRole('button', { name: 'Oldest first, show newest first' }).click();
+  // The sort menu still changes it for this search only.
+  await page.getByRole('button', { name: 'Sort results, now Oldest first' }).click();
+  await page.getByRole('menuitemradio', { name: /^Newest first/ }).click();
+  await expect(field).toHaveValue('walk sort:newest');
   await expect(titles.first()).toContainText('Evening walk 2');
 
   // Leaving the search returns to the preference, which survives a reload.
@@ -113,6 +117,43 @@ test('the search order preference sets where each search starts', async ({ page 
   await page.reload();
   await (await openSearch(page)).fill('walk');
   await expect(titles.first()).toContainText('Evening walk 0');
+});
+
+test('filters typed in the search narrow and complete with suggestions', async ({ page }) => {
+  await importPlainIcs(
+    page,
+    diaryIcs([
+      { date: '2024-03-02', title: 'Harbour fog', location: 'Vigo', body: 'Short.' },
+      { date: '2024-05-10', title: 'Long train ride', location: 'Lisbon', body: 'The train went on. '.repeat(80) },
+      { date: '2025-01-20', title: 'Back in Lisbon', location: 'Lisbon', body: 'Rain again.' },
+    ]),
+  );
+  const field = await openSearch(page);
+  const results = page.locator('[data-search-results]');
+
+  // An empty field lists the filters.
+  await expect(results.getByText('Type to search, or add a filter')).toBeVisible();
+
+  // A key offers its values with how many entries each leaves; Tab completes.
+  await field.fill('in:li');
+  await expect(results.getByRole('button', { name: /in:lisbon\s*Lisbon\s*2/ })).toBeVisible();
+  await field.press('Tab');
+  await expect(field).toHaveValue('in:lisbon ');
+  await expect(results.getByText('2 results')).toBeVisible();
+
+  // Filters combine with each other and with the searched text.
+  await field.pressSequentially('chars:>1k');
+  await expect(results.getByText('1 result', { exact: true })).toBeVisible();
+  await expect(results.getByRole('listitem').filter({ hasText: 'Long train ride' })).toBeVisible();
+
+  // The chips start a filter without typing its key.
+  await field.fill('rain');
+  await results.getByRole('button', { name: /^Year/ }).click();
+  await expect(field).toHaveValue('rain year:');
+  await results.getByRole('button', { name: /^year:2025/ }).click();
+  await expect(field).toHaveValue('rain year:2025 ');
+  await expect(results.getByText('1 result', { exact: true })).toBeVisible();
+  await expect(results.getByRole('listitem').filter({ hasText: 'Back in Lisbon' })).toBeVisible();
 });
 
 test('Escape closes the results once, without echoing back', async ({ page }) => {

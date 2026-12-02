@@ -73,6 +73,7 @@ import {
   type DateFormat,
 } from './config';
 import { resetSearch, warmSearch } from './search';
+import { resetFilters } from './filters';
 import { addMonths, adjacentKey, dateKey, keyToDate, startOfMonth } from './date';
 import { addUserWord, removeUserWord, setUserWords } from './spellcheck';
 import { addressLocale, fmt, i18n, systemLocale, t } from './i18n/index.svelte';
@@ -590,6 +591,7 @@ class AppStore {
     this.spellWords = [];
     setUserWords([]);
     resetSearch();
+    resetFilters();
     this.selectedKey = null;
     this.paneExpanded = false;
     this.searchHighlight = '';

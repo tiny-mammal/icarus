@@ -20,7 +20,7 @@ async function importDiary(page: Page): Promise<void> {
 
 async function openFromSearch(page: Page, title: string): Promise<void> {
   await (await openSearch(page)).fill(title);
-  await page.getByText(title).first().click();
+  await page.locator('[data-search-results]').getByText(title).first().click();
   await expect(page.getByRole('article').getByText(title)).toBeVisible();
 }
 

@@ -16,7 +16,11 @@ const TITLES = [
   'Long day at work', 'Trip to the coast', 'Reading in the park', 'Late dinner',
   'First snow', 'Moving boxes', 'Market run', 'Night swim', 'Untitled',
 ];
-const LOCATIONS = ['Madrid', 'Lisbon', 'Home', 'The office', 'Valencia', 'Porto'];
+// Weighted by repetition: most located entries happen in a few places.
+const LOCATIONS = [
+  'Home', 'Home', 'Home', 'Home', 'The office', 'The office', 'The office',
+  'Madrid', 'Madrid', 'Lisbon', 'Lisbon', 'Vigo', 'Valencia', 'Porto', 'Baiona', 'Islas Cíes',
+];
 const SENTENCES = [
   'Woke up early and watched the light come in.',
   'Today I petted a tiny mammal.',
@@ -26,6 +30,23 @@ const SENTENCES = [
   'Walked for an hour without any destination.',
   'Too tired to write much, but it was a good day.',
   'Cooked something new and it almost worked.',
+  'The meeting ran long and nobody decided anything.',
+  'Ana told me about her new job over coffee.',
+  'It rained the whole afternoon so I read on the sofa.',
+  'The train was late, but the view made up for it.',
+  'I keep thinking about what Xoán said on Friday.',
+  'Sat by the water until the sun went down.',
+  'Spent too long on my phone in bed again.',
+  'Felt anxious for no clear reason most of the day.',
+  'Long dinner with friends, the kind that ends after midnight.',
+  'Cleaned the flat and opened every window.',
+];
+
+/** How long an entry runs: mostly a few lines, sometimes pages. */
+const LENGTHS = [
+  { chance: 0.55, paragraphs: [1, 1], sentences: [1, 4] },
+  { chance: 0.3, paragraphs: [2, 4], sentences: [2, 5] },
+  { chance: 0.15, paragraphs: [5, 12], sentences: [3, 7] },
 ];
 
 /** Small seeded PRNG (mulberry32) so every run produces the same diary. */
@@ -41,7 +62,12 @@ function rng(seed: number): () => number {
 }
 
 function body(rand: () => number, pick: <T>(xs: T[]) => T): string {
-  const lines = Array.from({ length: 1 + Math.floor(rand() * 4) }, () => pick(SENTENCES));
+  const between = ([lo, hi]: number[]) => lo + Math.floor(rand() * (hi - lo + 1));
+  let roll = rand();
+  const length = LENGTHS.find((l) => (roll -= l.chance) < 0) ?? LENGTHS[0];
+  const lines = Array.from({ length: between(length.paragraphs) }, () =>
+    Array.from({ length: between(length.sentences) }, () => pick(SENTENCES)).join(' '),
+  );
   if (rand() < 0.25) lines.push('', '- one small thing\n- another small thing');
   if (rand() < 0.15) lines.unshift('## Notes', '');
   return lines.join('\n\n');
@@ -51,7 +77,7 @@ function body(rand: () => number, pick: <T>(xs: T[]) => T): string {
  * Entries for roughly `years` years ending at `today`: about half of the days
  * have an entry, and some of those hold two or three.
  */
-export function seedEntries(years = 3, today = new Date(), seed = 1): DiaryEntry[] {
+export function seedEntries(years = 6, today = new Date(), seed = 1): DiaryEntry[] {
   const rand = rng(seed);
   const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
   const entries: DiaryEntry[] = [];
@@ -103,7 +129,7 @@ const SEED_HABITS: SeedHabit[] = [
  * come in streaks and slip, one started late and one archived, and a score
  * for most days that drifts slowly and leans on how the habits went.
  */
-export function seedTracker(years = 3, today = new Date(), seed = 1): Tracker {
+export function seedTracker(years = 6, today = new Date(), seed = 1): Tracker {
   const rand = rng(seed + 7919);
   const total = Math.round(years * 365.25);
   const days = new Map<string, DayRecord>();

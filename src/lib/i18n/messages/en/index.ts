@@ -11,8 +11,9 @@ import editor from './editor';
 import nav from './nav';
 import stats from './stats';
 import tracker from './tracker';
+import search from './search';
 
-const en = { common, settings, app, privacy, editor, nav, stats, tracker };
+const en = { common, settings, app, privacy, editor, nav, stats, tracker, search };
 
 export type Messages = typeof en;
 export default en;

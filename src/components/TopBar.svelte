@@ -1,10 +1,23 @@
 <script lang="ts">
   import { tooltip } from '../lib/tooltip';
-  import { flushSync, onMount, untrack } from 'svelte';
+  import { flushSync, onMount, tick, untrack } from 'svelte';
   import { fade, fly, type TransitionConfig } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { app } from '../lib/store.svelte';
-  import { search, type SearchHit } from '../lib/search';
+  import {
+    appendKey,
+    applySuggestion,
+    entryLength,
+    entryScore,
+    parseQuery,
+    placesOf,
+    runQuery,
+    suggest,
+    withSort,
+    type FilterKey,
+    type Sort,
+    type Suggestion,
+  } from '../lib/filters';
   import type { DiaryEntry } from '../lib/types';
   import SearchOverlay from './SearchOverlay.svelte';
   import DraftsMenu from './DraftsMenu.svelte';
@@ -12,13 +25,18 @@
   import { updates } from '../lib/updates.svelte';
   import { holdLayer } from '../lib/back-button.svelte';
   import { viewport } from '../lib/viewport.svelte';
-  import { t } from '../lib/i18n/index.svelte';
+  import { fmt, formatNumber, t } from '../lib/i18n/index.svelte';
 
   let query = $state('');
   let focused = $state(false);
   let activeIndex = $state(0);
   let shownCount = $state(50);
   let inputEl = $state<HTMLInputElement | null>(null);
+  let mirrorEl = $state<HTMLElement | null>(null);
+  // Where the caret is: suggestions follow the word it is in.
+  let caret = $state(0);
+  // Bumped each time "Shuffled" is picked, so it deals a new order.
+  let shuffleSeed = $state(1);
   let searchButtonEl = $state<HTMLButtonElement | null>(null);
   // Phones fold the search into an icon; tapping it unfolds the field over
   // the whole bar, so it never has to share the width with the actions.
@@ -38,10 +56,6 @@
     return () => clearTimeout(timer);
   });
 
-  // Newest first suits most searches; oldest first follows a story from its
-  // start. The button flips it for one search; leaving the search goes back to
-  // the order chosen in Settings.
-  let oldestFirst = $state(app.searchOrder === 'oldest');
   // Opening a hit keeps the query, the batch, the active row and the scroll
   // position of the list. Closing the day it opened brings the results back
   // (`pinned`, without focus, so no keyboard pops up) until the next tap away.
@@ -49,18 +63,89 @@
   let pinned = $state(false);
   let resultsScroll = $state(0);
   $effect(() => {
-    if (!searched.trim()) {
-      oldestFirst = app.searchOrder === 'oldest';
-      pinned = false;
-    }
+    if (!searched.trim()) pinned = false;
   });
 
-  const newestHits = $derived<SearchHit[]>(search(app.entries, searched));
-  const hits = $derived(oldestFirst ? [...newestHits].reverse() : newestHits);
+  // Filters and the sort are words of the query (see `lib/filters.ts`), so the
+  // field is the whole state: the sort picked for one search goes away with
+  // it, back to the order chosen in Settings.
+  const queryContext = $derived({ habits: app.tracker.habits, scoreScale: app.tracker.scoreScale });
+  const matchContext = $derived({ tracker: app.tracker, today: new Date() });
+  const parsed = $derived(parseQuery(searched, queryContext));
+  const sort = $derived<Sort>(parsed.filter.sort ?? app.searchOrder);
+  const hits = $derived(runQuery(app.entries, parsed, matchContext, app.searchOrder, shuffleSeed));
   const shownHits = $derived(hits.slice(0, shownCount));
+
+  // The field paints its filter words from the live query, not the searched one.
+  const typedTokens = $derived(parseQuery(query, queryContext).tokens);
+
+  type MirrorPart = { kind: 'plain' | 'invalid'; text: string } | { kind: 'filter'; key: string; value: string };
+  /** The query as painted under the (transparent) field text: filters stand out. */
+  const mirrorParts = $derived.by(() => {
+    const parts: MirrorPart[] = [];
+    let at = 0;
+    for (const token of typedTokens) {
+      if (token.start > at) parts.push({ kind: 'plain', text: query.slice(at, token.start) });
+      const word = query.slice(token.start, token.end);
+      if (token.kind === 'filter' || token.kind === 'pending') {
+        const colon = word.indexOf(':') + 1;
+        parts.push({ kind: 'filter', key: word.slice(0, colon), value: word.slice(colon) });
+      } else {
+        parts.push({ kind: token.kind === 'invalid' ? 'invalid' : 'plain', text: word });
+      }
+      at = token.end;
+    }
+    if (at < query.length) parts.push({ kind: 'plain', text: query.slice(at) });
+    return parts;
+  });
+
+  const suggestionData = $derived({
+    habits: app.tracker.habits,
+    places: placesOf(app.entries),
+    years: [...new Set(app.dayKeys.map((key) => Number(key.slice(0, 4))))].reverse(),
+    scoreScale: app.tracker.scoreScale,
+  });
+  const suggestions = $derived(focused ? suggest(query, caret, suggestionData) : null);
+  const suggestionCount = $derived(suggestions?.items.length ?? 0);
+  // How many entries each suggested value would leave.
+  const suggestionCounts = $derived(
+    suggestions?.items.map((s) =>
+      s.value && s.key !== 'sort'
+        ? runQuery(
+            app.entries,
+            parseQuery(applySuggestion(query, suggestions, s).query, queryContext),
+            matchContext,
+            app.searchOrder,
+          ).length
+        : null,
+    ) ?? [],
+  );
+
+  const summary = $derived.by(() => {
+    if (!hits.length) return '';
+    let words = 0;
+    let scoreSum = 0;
+    let scored = 0;
+    for (const entry of hits) {
+      words += entryLength(entry).words;
+      const score = entryScore(entry, app.tracker);
+      if (score !== undefined) {
+        scoreSum += score;
+        scored++;
+      }
+    }
+    return scored
+      ? fmt(t.search.wordTotalScore, {
+          count: words,
+          score: formatNumber(scoreSum / scored, { maximumFractionDigits: 1 }),
+        })
+      : fmt(t.search.wordTotal, { count: words });
+  });
+
   // Follows the searched query, so results never flash "no matches" while the
-  // search catches up with the field.
-  const open = $derived((focused || pinned) && searched.trim().length > 0);
+  // search catches up with the field. An empty, focused field lists the filters.
+  const showResults = $derived(searched.trim().length > 0);
+  const open = $derived(focused ? showResults || !!suggestions : pinned && showResults);
 
   // Back closes the results, then the unfolded search (Escape on the input),
   // instead of the app.
@@ -68,11 +153,10 @@
     if ((open || searchExpanded) && inputEl) return holdLayer(inputEl);
   });
 
-  // Keep the active row in range as results change.
+  // Results start over with a new query or order.
   $effect(() => {
     void searched;
-    void oldestFirst;
-    activeIndex = 0;
+    void sort;
     shownCount = 50;
     resultsScroll = 0;
     resumeOnClose = false;
@@ -109,6 +193,49 @@
     // brings up the on-screen keyboard.
     flushSync(() => (searchExpanded = true));
     inputEl?.focus();
+  }
+
+  // The active row is the first result, or the first suggestion while a
+  // filter is being typed. Rows are suggestions first, then results.
+  $effect(() => {
+    void searched;
+    void query;
+    void caret;
+    untrack(() => (activeIndex = suggestions?.completing ? 0 : suggestionCount));
+  });
+
+  function syncCaret() {
+    if (!inputEl) return;
+    caret = inputEl.selectionStart ?? query.length;
+    if (mirrorEl) mirrorEl.scrollLeft = inputEl.scrollLeft;
+  }
+
+  /** Put `next` in the field with the caret at `at`, keeping the focus there. */
+  async function setQuery(next: string, at = next.length) {
+    query = next;
+    caret = at;
+    await tick();
+    inputEl?.focus();
+    inputEl?.setSelectionRange(at, at);
+    syncCaret();
+  }
+
+  function accept(s: Suggestion) {
+    if (!suggestions) return;
+    const next = applySuggestion(query, suggestions, s);
+    void setQuery(next.query, next.caret);
+  }
+
+  function addKey(key: FilterKey) {
+    void setQuery(appendKey(query, key));
+  }
+
+  function setSort(next: Sort) {
+    if (next === 'shuffle') shuffleSeed++;
+    const updated = withSort(query, next === app.searchOrder ? null : next);
+    // Applies at once: the menu shouldn't wait for the field to settle.
+    searched = updated;
+    void setQuery(updated);
   }
 
   function collapseSearch() {
@@ -155,10 +282,13 @@
     shownCount = Math.min(shownCount + 50, hits.length);
   }
 
+  /** The suggestions and results, top to bottom, as the arrow keys walk them. */
+  const rowCount = $derived(suggestionCount + (showResults ? hits.length : 0));
+
   function choose(entry: DiaryEntry) {
-    const index = shownHits.findIndex((hit) => hit.entry.uid === entry.uid);
+    const index = shownHits.indexOf(entry);
     if (index >= 0) activeIndex = index;
-    app.jumpToEntry(entry, searched);
+    app.jumpToEntry(entry, parsed.filter.text);
     resumeOnClose = true;
     pinned = false;
     // Not after the blur delay: a quick back must not find the results open.
@@ -177,16 +307,23 @@
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const nextIndex = Math.min(activeIndex + 1, hits.length - 1);
-      if (nextIndex >= shownHits.length) showMore();
+      const nextIndex = Math.min(activeIndex + 1, rowCount - 1);
+      if (nextIndex - suggestionCount >= shownHits.length) showMore();
       activeIndex = nextIndex;
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       activeIndex = Math.max(activeIndex - 1, 0);
+    } else if (e.key === 'Tab' && !e.shiftKey && suggestions) {
+      e.preventDefault();
+      accept(suggestions.items[activeIndex < suggestionCount ? activeIndex : 0]);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const hit = shownHits[activeIndex];
-      if (hit) choose(hit.entry);
+      if (suggestions && activeIndex < suggestionCount) {
+        accept(suggestions.items[activeIndex]);
+        return;
+      }
+      const hit = shownHits[activeIndex - suggestionCount];
+      if (hit) choose(hit);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       collapseSearch();
@@ -212,22 +349,42 @@
     class="flex items-center gap-2 rounded-lg border border-slate bg-slate-soft px-3 py-2 transition-colors focus-within:border-faint sm:py-1.5"
   >
     <svg class="shrink-0 text-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-    <input
-      bind:this={inputEl}
-      bind:value={query}
-      onfocus={() => {
-        focused = true;
-        pinned = false;
-      }}
-      onblur={onBlur}
-      onkeydown={onKeydown}
-      type="text"
-      enterkeyhint="search"
-      aria-label={t.nav.searchEntries}
-      placeholder={t.nav.searchPlaceholder}
-      class="w-full min-w-0 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
-      spellcheck="false"
-    />
+    <!-- The field's own text is transparent: a copy under it, in the same
+         font, paints the filter words. Kerning and ligatures are off in both:
+         form fields render text differently by browser (Chromium's ignore
+         the page's text-rendering), and kerning across the copy's coloured
+         spans differs again, either of which would leave the caret adrift. -->
+    <div class="relative min-w-0 flex-1 [font-kerning:none] [font-variant-ligatures:none] [text-rendering:optimizeSpeed] *:[font-kerning:none] *:[font-variant-ligatures:none] *:[text-rendering:optimizeSpeed]">
+      <div
+        bind:this={mirrorEl}
+        class="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre text-sm leading-5 text-text"
+        aria-hidden="true"
+      >{#each mirrorParts as part, i (i)}{#if part.kind === 'filter'}<span class="rounded-[0.3rem] bg-slate shadow-[0_0_0_2px_var(--color-slate)]"><span class="text-muted">{part.key}</span><span class="text-sun">{part.value}</span></span>{:else if part.kind === 'invalid'}<span class="text-muted underline decoration-muted decoration-wavy underline-offset-4">{part.text}</span>{:else}{part.text}{/if}{/each}</div>
+      <input
+        bind:this={inputEl}
+        bind:value={query}
+        onfocus={() => {
+          focused = true;
+          pinned = false;
+          syncCaret();
+        }}
+        onblur={onBlur}
+        onkeydown={onKeydown}
+        oninput={syncCaret}
+        onkeyup={syncCaret}
+        onclick={syncCaret}
+        onscroll={syncCaret}
+        type="text"
+        enterkeyhint="search"
+        aria-label={t.nav.searchEntries}
+        aria-autocomplete="list"
+        placeholder={t.nav.searchPlaceholder}
+        class="relative block w-full min-w-0 bg-transparent text-sm leading-5 text-transparent caret-text placeholder:text-muted selection:bg-sun/30 focus:outline-none"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+      />
+    </div>
     {#if viewport.compact && query}
       <button
         class="-my-2 -mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-md text-muted transition-colors hover:text-text"
@@ -257,10 +414,18 @@
       total={hits.length}
       {activeIndex}
       query={searched}
-      {oldestFirst}
+      text={parsed.filter.text}
+      filter={parsed.filter}
+      {showResults}
+      {sort}
+      {summary}
+      {suggestions}
+      counts={suggestionCounts}
       initialScroll={resultsScroll}
       onscrolled={(top) => (resultsScroll = top)}
-      ontoggleorder={() => (oldestFirst = !oldestFirst)}
+      onsort={setSort}
+      onaddkey={addKey}
+      onaccept={accept}
       onloadmore={showMore}
       onselect={choose}
     />

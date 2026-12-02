@@ -10,8 +10,9 @@ pnpm check           # svelte-check and TypeScript
 pnpm screenshots     # phone and desktop screenshots into screenshots/
 ```
 
-`dev:seed` generates about three years of entries and discards every change on
-reload. `VITE_SEED_YEARS=20 pnpm dev:seed` makes a longer history.
+`dev:seed` generates about six years of entries, short and long, with day
+scores, habits and locations, and discards every change on reload.
+`VITE_SEED_YEARS=20 pnpm dev:seed` makes a longer history.
 
 ## E2E tests
 

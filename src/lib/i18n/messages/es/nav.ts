@@ -22,11 +22,6 @@ export default {
     one: 'Mostrando {shown} de {count} resultado',
     other: 'Mostrando {shown} de {count} resultados',
   }),
-  newestFirst: 'Más recientes primero',
-  oldestFirst: 'Más antiguas primero',
-  /** Button naming the order now in use and what pressing it does. */
-  showNewestFirst: 'Más antiguas primero, mostrar más recientes primero',
-  showOldestFirst: 'Más recientes primero, mostrar más antiguas primero',
 
   /* Calendars */
   previousMonth: 'Mes anterior',
