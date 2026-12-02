@@ -35,7 +35,7 @@
 
 <button
   type="button"
-  class="group min-w-0 rounded-xl text-left transition-shadow hover:ring-1 hover:ring-faint"
+  class="group min-w-0 rounded-xl text-left [&:hover>[role=group]]:border-faint"
   aria-label={ariaLabel}
   use:tooltip={switchLabel}
   onclick={() => best = !best}
