@@ -16,16 +16,18 @@ export default {
   minimize: 'Minimizar',
   minimizeHint: 'Minimizar: sigue escribiendo más tarde desde la franja',
 
-  /** Status in the editor footer: the work is autosaved as a draft, not yet saved as an entry. */
-  draftSaved: 'Borrador guardado',
-  /** A shorter "Draft saved", for very narrow screens. */
-  draftSavedShort: 'Guardado',
+  /** Puts the entry away among the saved drafts, unlike minimizing, which keeps it in the strip. */
+  saveDraft: 'Guardar borrador',
+  /** A shorter "Save draft", for very narrow screens. */
+  saveDraftShort: 'Borrador',
+  /** Toast once "Save draft" has put the entry away. */
+  draftShelved: 'Guardado en borradores',
   saveEntry: 'Guardar entrada',
   save: 'Guardar',
   /** The Save button while the entry is being written to the diary. */
   saving: 'Guardando',
 
-  /** Length of the entry, as the editor and the reader show it. */
+  /** Length of the entry, as the reader shows it. */
   chars: plural({ one: '{count} carácter', other: '{count} caracteres' }),
   /** Both counts side by side; `{words}` and `{chars}` are already written out, like "12 words". */
   lengthBoth: '{words} · {chars}',

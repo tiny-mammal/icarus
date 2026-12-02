@@ -3,7 +3,7 @@ import { fmt, t } from './i18n/index.svelte';
 /**
  * Length of an entry as the reader sees it: Markdown syntax (`**`, `# `, link
  * targets, list markers…) doesn't count, emoji and accented letters count once
- * each. Shared by the editor's live counter and the statistics, so the two
+ * each. Shared by the reader's length line and the statistics, so the two
  * always agree. Regex-based rather than a full Markdown parse because the
  * statistics run it over every entry of a many-year diary.
  */
@@ -69,36 +69,9 @@ export function countWords(markdown: string): number {
   return plainText(markdown).match(WORD)?.length ?? 0;
 }
 
-/** What the editor's length count shows (user preference); the reader always shows both. */
-export const LENGTH_COUNTS = ['words', 'chars', 'both', 'off'] as const;
-export type LengthCount = (typeof LENGTH_COUNTS)[number];
-
-export function parseLengthCount(value: unknown): LengthCount {
-  return LENGTH_COUNTS.includes(value as LengthCount) ? (value as LengthCount) : 'both';
-}
-
-/** Counts written out as the preference shows them, e.g. "12 words · 64 chars" ('' when off). */
-export function lengthLabel(count: { words: number; chars: number }, shown: LengthCount): string {
-  const words = fmt(t.common.words, { count: count.words });
-  const chars = fmt(t.editor.chars, { count: count.chars });
-  if (shown === 'words') return words;
-  if (shown === 'chars') return chars;
-  if (shown === 'both') return fmt(t.editor.lengthBoth, { words, chars });
-  return '';
-}
-
-/**
- * "120 words · 640 chars": the length line shown by the editor and the
- * reader, limited to what `shown` asks for ('' when off). Only what is shown
- * gets counted.
- */
-export function formatLength(markdown: string, shown: LengthCount = 'both'): string {
-  if (shown === 'off') return '';
-  return lengthLabel(
-    {
-      words: shown === 'chars' ? 0 : countWords(markdown),
-      chars: shown === 'words' ? 0 : countChars(markdown),
-    },
-    shown,
-  );
+/** "120 words · 640 chars": the length line shown by the reader. */
+export function formatLength(markdown: string): string {
+  const words = fmt(t.common.words, { count: countWords(markdown) });
+  const chars = fmt(t.editor.chars, { count: countChars(markdown) });
+  return fmt(t.editor.lengthBoth, { words, chars });
 }

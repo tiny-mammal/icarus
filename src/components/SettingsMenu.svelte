@@ -14,7 +14,6 @@
   import { LOCALES, LOCALE_NAMES, type Locale } from '../lib/i18n/locales';
   import { SOURCE_REPO, openExternal } from '../lib/external';
   import { AUTO_LOCK_CHOICES, type AutoLockMinutes } from '../lib/config';
-  import { LENGTH_COUNTS, lengthLabel, type LengthCount } from '../lib/text-count';
   import { install } from '../lib/install.svelte';
   import { PLATFORM_NAMES } from '../lib/user-agent';
   import { updates } from '../lib/updates.svelte';
@@ -97,22 +96,6 @@
       label: formatNames[value],
       hint: longDayLabel(sampleDay, value),
     })),
-  );
-
-  // The editor's length count, previewed with a sample entry as it would appear.
-  const lengthCountNames = $derived<Record<LengthCount, string>>({
-    words: t.settings.lengthCountWords,
-    chars: t.settings.lengthCountChars,
-    both: t.settings.lengthCountBoth,
-    off: t.settings.lengthCountOff,
-  });
-  const lengthCountOptions = $derived(LENGTH_COUNTS.map((value) => ({ value, label: lengthCountNames[value] })));
-  const countPreview = $derived(
-    app.lengthCount === 'off'
-      ? t.settings.lengthCountNone
-      : fmt(t.settings.lengthCountPreview, {
-          sample: lengthLabel({ words: 248, chars: 1312 }, app.lengthCount),
-        }),
   );
 
   const autoLockOptions = $derived<SelectOption<AutoLockMinutes>[]>(
@@ -223,27 +206,6 @@
     <SettingsSection title={t.settings.writing}>
       <SettingsRow label={t.settings.spellcheck} hint={spellcheckHint} onclick={() => (spellcheckOpen = true)} />
       <SettingsRow label={t.settings.personalDictionary} hint={dictionaryHint} onclick={() => (dictionaryOpen = true)} />
-      <SettingsRow label={t.settings.lengthCount} hint={countPreview}>
-        <Select
-          value={app.lengthCount}
-          options={lengthCountOptions}
-          onchange={(shown) => app.setLengthCount(shown)}
-          label={t.settings.lengthCount}
-        />
-      </SettingsRow>
-      <!-- Only matters while there is a count to hide. -->
-      <SettingsRow
-        label={t.settings.hideCountWhileTyping}
-        hint={t.settings.hideCountHint}
-        disabled={app.lengthCount === 'off'}
-      >
-        <Switch
-          checked={app.countHidesWhileTyping}
-          label={t.settings.hideCountWhileTyping}
-          disabled={app.lengthCount === 'off'}
-          onchange={(on) => app.setCountHidesWhileTyping(on)}
-        />
-      </SettingsRow>
     </SettingsSection>
 
     <SettingsSection title={t.settings.search}>

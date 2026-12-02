@@ -19,7 +19,6 @@
   import { devError } from '../lib/log';
   import { loadRichEditor } from '../lib/editor-loader';
   import { indexAfterVisible } from '../lib/caret';
-  import { formatLength } from '../lib/text-count';
   import { i18n, t } from '../lib/i18n/index.svelte';
   import DatePicker from './DatePicker.svelte';
   import DayTracker from './DayTracker.svelte';
@@ -28,8 +27,9 @@
   /**
    * The day pane in writing mode: the entry being written or revised, laid
    * out like the reader (title, location, body) so switching between the two
-   * feels like the text simply became editable. Work autosaves to drafts, and
-   * says so, so closing is how to park it; "Save" commits it to the diary.
+   * feels like the text simply became editable. Work autosaves to drafts:
+   * minimizing parks it in the strip for a moment, "Save draft" puts it away
+   * for another day and "Save" commits it to the diary.
    */
   let { focus = null }: { focus?: EditorFocus } = $props();
 
@@ -65,28 +65,6 @@
       ? t.editor.bodyPlaceholderToday
       : t.editor.bodyPlaceholderOtherDay,
   );
-
-  const countLabel = $derived(formatLength(app.draftContent, app.lengthCount));
-
-  // Unless the user prefers it always visible, the count steps aside while
-  // the body changes, so it never ticks along with every letter, and returns
-  // after a pause (or on hover). Keyed on the content rather than input
-  // events: ProseMirror handles Enter, Backspace and undo itself, without a
-  // native input event.
-  const TYPING_PAUSE_MS = 1500;
-  let typing = $state(false);
-  let lastContent = app.draftContent;
-  $effect(() => {
-    if (app.draftContent === lastContent) return;
-    lastContent = app.draftContent;
-    if (!app.countHidesWhileTyping) return;
-    typing = true;
-    const timer = setTimeout(() => (typing = false), TYPING_PAUSE_MS);
-    return () => clearTimeout(timer);
-  });
-  $effect(() => {
-    if (!app.countHidesWhileTyping) typing = false;
-  });
 
   // Autosave: whenever a field changes, schedule a debounced write to the
   // persisted draft store, so an unsaved entry survives a crash, a power cut,
@@ -214,27 +192,17 @@
   </div>
 
   <footer
-    class="flex items-center justify-between gap-3 border-t border-slate px-4 max-[359px]:gap-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-[var(--pane-gutter)]"
+    class="flex items-center justify-end gap-2 border-t border-slate px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-[var(--pane-gutter)]"
   >
-    <!--
-      Autosave made visible, so closing feels as safe as it is ("draft", so it
-      isn't mistaken for the entry being saved); then the body's length,
-      counted like the statistics, showing what the user chose, hidden while
-      typing unless they prefer it always visible. It fades out quickly
-      and back in slowly, so its return goes unnoticed.
-    -->
-    <p class="group min-w-0 truncate text-xs text-muted tabular-nums" data-testid="entry-status">
-      {#if app.draftSaved}
-        <span class="text-text/70">✓ <span class="max-[359px]:hidden">{t.editor.draftSaved}</span><span class="min-[360px]:hidden">{t.editor.draftSavedShort}</span></span>
-      {/if}{#if countLabel}<span
-          class="transition-opacity group-hover:opacity-100 group-hover:duration-150 {typing
-            ? 'opacity-0 duration-150'
-            : 'duration-700'}"
-          data-testid="entry-count"
-          >{#if app.draftSaved}<span aria-hidden="true">{' · '}</span>{/if}{countLabel}</span
-        >{/if}
-    </p>
-
+    <!-- Puts the work away for another day; minimizing (header) keeps it at hand. -->
+    <button
+      class="shrink-0 whitespace-nowrap rounded-lg px-4 py-2 max-[359px]:px-3 text-sm font-medium text-muted transition-colors hover:bg-slate hover:text-text disabled:pointer-events-none disabled:opacity-50"
+      aria-label={t.editor.saveDraft}
+      onclick={() => app.shelveDraft()}
+      disabled={saving || !app.editorHasChanges}
+    >
+      <span class="max-[359px]:hidden">{t.editor.saveDraft}</span><span class="min-[360px]:hidden">{t.editor.saveDraftShort}</span>
+    </button>
     <button
       class="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-text px-4 py-2 max-[359px]:px-3 text-sm font-medium text-ink transition-opacity hover:opacity-90 disabled:opacity-50"
       aria-label={t.editor.saveEntry}

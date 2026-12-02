@@ -63,17 +63,12 @@ import {
   setSavedAutoLock,
   getSavedLockWhenHidden,
   setSavedLockWhenHidden,
-  getSavedLengthCount,
-  setSavedLengthCount,
   getSavedSearchOrder,
   setSavedSearchOrder,
   type SearchOrder,
-  getSavedCountHidesWhileTyping,
-  setSavedCountHidesWhileTyping,
   getSavedTrackerHaptics,
   setSavedTrackerHaptics,
   type AutoLockMinutes,
-  type LengthCount,
   type WeekStart,
   type DateFormat,
 } from './config';
@@ -258,12 +253,6 @@ class AppStore {
     this.spellcheck ? orderSpellLanguages(this.spellLanguages ?? [i18n.locale], i18n.locale) : [],
   );
 
-  /** What the editor's length count shows. User preference. */
-  lengthCount = $state<LengthCount>('both');
-
-  /** The length count fades out while typing and returns on a pause. User preference. */
-  countHidesWhileTyping = $state(true);
-
   /** A short haptic tick for scores and habits. User preference. */
   trackerHaptics = $state(true);
 
@@ -281,10 +270,6 @@ class AppStore {
   // The live contents of the editor. Kept here (not in the component) so
   // it can be autosaved and swapped between drafts from one place.
   draftId = $state<string | null>(null); // null = a fresh, unsaved draft
-  // True once the editor's work is in the persisted drafts list, so the editor
-  // can say so: seeing it saved is what makes closing feel safe. It stays true
-  // while the next autosave is pending (under a second; leaving flushes it).
-  draftSaved = $state(false);
   // When set, the editor is revising this existing committed entry in place
   // (preserving its UID) rather than creating a new one.
   editingUid = $state<string | null>(null);
@@ -341,7 +326,6 @@ class AppStore {
     void this.loadDateFormat();
     void this.loadSearchOrder();
     void this.loadSpellcheck();
-    void this.loadCountPreferences();
     void this.loadTrackerHaptics();
     void this.loadSpellWords();
     void this.loadLockPreferences();
@@ -577,8 +561,6 @@ class AppStore {
     this.dateFormat = 'auto';
     this.searchOrder = 'newest';
     this.spellcheck = true;
-    this.lengthCount = 'both';
-    this.countHidesWhileTyping = true;
     this.trackerHaptics = true;
     this.spellWords = [];
     setUserWords([]);
@@ -588,7 +570,6 @@ class AppStore {
       this.loadDateFormat(),
       this.loadSearchOrder(),
       this.loadSpellcheck(),
-      this.loadCountPreferences(),
       this.loadTrackerHaptics(),
       this.loadSpellWords(),
       this.loadLockPreferences(),
@@ -1041,7 +1022,6 @@ class AppStore {
     this.editingUid = entry.uid;
     const saved = findEntryDraft(this.drafts, entry.uid);
     this.draftId = saved?.id ?? randomId();
-    this.draftSaved = !!saved;
     this.draftTitle = saved?.title ?? entry.title;
     this.draftLocation = saved?.location ?? entry.location ?? '';
     this.draftContent = saved?.content ?? entry.content;
@@ -1091,7 +1071,8 @@ class AppStore {
   /**
    * The work waiting while the user reads, shown as a strip that reopens it
    * with one tap: what was left in the editor or, when that is empty (after a
-   * restart, or once it is saved), the most recently edited draft.
+   * restart, or once it is saved), the most recently edited draft that wasn't
+   * put away with "Save draft".
    */
   get parkedDraft(): ParkedDraft | null {
     if (this.editing) return null;
@@ -1106,7 +1087,7 @@ class AppStore {
       };
     }
     const latest = this.drafts.reduce<StoredDraft | null>(
-      (newest, d) => (!newest || d.updatedAt > newest.updatedAt ? d : newest),
+      (newest, d) => (!d.shelved && (!newest || d.updatedAt > newest.updatedAt) ? d : newest),
       null,
     );
     return latest && { ...latest, revision: !!latest.editingUid };
@@ -1158,6 +1139,22 @@ class AppStore {
       this.hidePane();
     }
     this.currentMonth = origin.currentMonth;
+  }
+
+  /**
+   * "Save draft": put the work away for another day. Unlike minimizing, it
+   * leaves no strip behind and waits among the saved drafts instead, so a
+   * toast says where it went.
+   */
+  async shelveDraft(): Promise<void> {
+    if (!this.editorHasChanges) return;
+    this.cancelDraftSave();
+    if (!(await this.flushDraft(true))) return;
+    const id = this.draftId;
+    // Emptied first, so closing has nothing left to park.
+    this.resetEditor();
+    this.closeEditor();
+    if (id) this.toast('success', t.editor.draftShelved, { label: t.common.open, run: () => void this.openDraft(id) });
   }
 
   /** Show the editor in the day pane, on the day the draft is dated. */
@@ -1307,30 +1304,6 @@ class AppStore {
     await this.savePreference('setSpellcheck', setSavedSpellcheck(enabled));
   }
 
-  /** Restore the length-count preferences on boot (both counts, hidden while typing). */
-  async loadCountPreferences(): Promise<void> {
-    try {
-      [this.lengthCount, this.countHidesWhileTyping] = await Promise.all([
-        getSavedLengthCount(),
-        getSavedCountHidesWhileTyping(),
-      ]);
-    } catch (err) {
-      devError('loadCountPreferences: could not read the length-count preferences', err);
-    }
-  }
-
-  /** Choose what the editor's length count shows and persist it. */
-  async setLengthCount(shown: LengthCount): Promise<void> {
-    this.lengthCount = shown;
-    await this.savePreference('setLengthCount', setSavedLengthCount(shown));
-  }
-
-  /** Choose whether the length count steps aside while typing and persist it. */
-  async setCountHidesWhileTyping(enabled: boolean): Promise<void> {
-    this.countHidesWhileTyping = enabled;
-    await this.savePreference('setCountHidesWhileTyping', setSavedCountHidesWhileTyping(enabled));
-  }
-
   async loadTrackerHaptics(): Promise<void> {
     try {
       this.trackerHaptics = await getSavedTrackerHaptics();
@@ -1416,7 +1389,6 @@ class AppStore {
   resetEditor(): void {
     this.editingUid = null;
     this.draftId = null;
-    this.draftSaved = false;
     this.draftTitle = '';
     this.draftLocation = '';
     this.draftContent = '';
@@ -1442,14 +1414,13 @@ class AppStore {
   /**
    * Write the current editor contents into the persisted draft list right now.
    * Creates a draft id on first save so subsequent edits update the same one.
-   * Empty editors are ignored so we never persist a blank draft.
+   * Empty editors are ignored so we never persist a blank draft. `shelved`
+   * puts it away for another day (see `shelveDraft`); any later save, like
+   * minimizing it again, brings it back to the strip.
    */
-  async flushDraft(): Promise<boolean> {
+  async flushDraft(shelved = false): Promise<boolean> {
     // An untouched revision is not a draft: the entry itself already holds it.
-    if (!this.hasEditorContent() || this.revisionUnchanged()) {
-      this.draftSaved = false;
-      return true;
-    }
+    if (!this.hasEditorContent() || this.revisionUnchanged()) return true;
     if (!this.draftId) this.draftId = randomId();
 
     const draft: StoredDraft = {
@@ -1460,16 +1431,14 @@ class AppStore {
       content: this.draftContent,
       dateKey: this.draftDateKey,
       updatedAt: Date.now(),
+      ...(shelved && { shelved }),
     };
 
     this.drafts = upsertDraft(this.drafts, draft);
     try {
       await this.persistDraftList(this.drafts);
-      // Unless the editor moved on to other work meanwhile.
-      if (this.draftId === draft.id) this.draftSaved = true;
       return true;
     } catch (err) {
-      if (this.draftId === draft.id) this.draftSaved = false;
       devError('flushDraft: could not persist the draft list', err);
       this.toast('error', t.app.draftNotSaved);
       return false;
@@ -1498,7 +1467,6 @@ class AppStore {
     this.drafts = this.drafts.filter((d) => d.id !== id);
     try {
       await this.persistDraftList(this.drafts);
-      if (id === this.draftId) this.draftSaved = false;
       return true;
     } catch (err) {
       this.drafts = previous;
@@ -1519,7 +1487,6 @@ class AppStore {
         ? d.editingUid
         : null;
     this.draftId = d.id;
-    this.draftSaved = true;
     this.draftTitle = d.title;
     this.draftLocation = d.location;
     this.draftContent = d.content;

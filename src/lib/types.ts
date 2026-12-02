@@ -89,6 +89,8 @@ export interface StoredDraft {
   dateKey: string;
   /** Epoch ms of the last edit — used to sort the drafts list. */
   updatedAt: number;
+  /** Put away with "Save draft": kept in the drafts list, never in the strip. */
+  shelved?: boolean;
 }
 
 /** A typed result so callers can react to parse failures without throwing. */

@@ -5,6 +5,7 @@ export default {
   appName: 'Icarus',
   cancel: 'Annuler',
   close: 'Fermer',
+  open: 'Ouvrir',
   back: 'Retour',
   add: 'Ajouter',
   remove: 'Retirer',

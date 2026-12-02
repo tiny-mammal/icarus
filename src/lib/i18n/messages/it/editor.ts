@@ -16,16 +16,18 @@ export default {
   minimize: 'Riduci',
   minimizeHint: 'Riduci — continua a scrivere più tardi dalla barra',
 
-  /** Status in the editor footer: the work is autosaved as a draft, not yet saved as an entry. */
-  draftSaved: 'Bozza salvata',
-  /** A shorter "Draft saved", for very narrow screens. */
-  draftSavedShort: 'Salvata',
+  /** Puts the entry away among the saved drafts, unlike minimizing, which keeps it in the strip. */
+  saveDraft: 'Salva bozza',
+  /** A shorter "Save draft", for very narrow screens. */
+  saveDraftShort: 'Bozza',
+  /** Toast once "Save draft" has put the entry away. */
+  draftShelved: 'Salvata nelle bozze',
   saveEntry: 'Salva voce',
   save: 'Salva',
   /** The Save button while the entry is being written to the diary. */
   saving: 'Salvataggio',
 
-  /** Length of the entry, as the editor and the reader show it. */
+  /** Length of the entry, as the reader shows it. */
   chars: plural({ one: '{count} car.', other: '{count} car.' }),
   /** Both counts side by side; `{words}` and `{chars}` are already written out, like "12 words". */
   lengthBoth: '{words} · {chars}',

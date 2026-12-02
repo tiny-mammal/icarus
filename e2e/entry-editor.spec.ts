@@ -2,44 +2,35 @@ import { expect, test } from '@playwright/test';
 import { dateKey } from '../src/lib/date';
 import { openDay, startPlainDiary } from './helpers';
 
-test('the length count steps aside while typing and returns after a pause', async ({ page }) => {
-  await startPlainDiary(page);
-  await page.getByRole('button', { name: 'New entry', exact: true }).click();
-  const count = page.getByTestId('entry-count');
-  await expect(count).toHaveCSS('opacity', '1');
-
-  await page.locator('.ProseMirror').click();
-  await page.keyboard.type('Dear diary');
-  await expect(count).toHaveCSS('opacity', '0');
-  await expect(count).toHaveCSS('opacity', '1');
-  await expect(count).toContainText('2 words · 10 chars');
-
-  // Keys ProseMirror handles itself fire no input event, and still count as typing.
-  await page.keyboard.press('Backspace');
-  await expect(count).toHaveCSS('opacity', '0');
-  await expect(count).toHaveCSS('opacity', '1');
-  await expect(count).toContainText('2 words · 9 chars');
-});
-
-test('the reader shows the same length as the editor under the title', async ({ page }) => {
+test('the reader shows the entry length under the title', async ({ page }) => {
   await startPlainDiary(page);
   await page.getByRole('button', { name: 'New entry', exact: true }).click();
   await page.locator('.ProseMirror').click();
   await page.keyboard.type('Dear **diary**');
-  await expect(page.getByTestId('entry-count')).toContainText('2 words · 10 chars');
-
   await page.getByRole('button', { name: 'Save entry' }).click();
   await openDay(page, dateKey(new Date()));
-  const length = page.getByTestId('entry-length');
-  await expect(length).toHaveText('2 words · 10 chars');
+  await expect(page.getByTestId('entry-length')).toHaveText('2 words · 10 chars');
+});
 
-  // The reader always shows both counts, whatever the editor's preference.
-  await page.getByRole('button', { name: 'Settings' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
-  const counts = settings.getByRole('button', { name: /^Count while writing/ });
-  await counts.click();
-  await settings.getByRole('option', { name: 'Off' }).click();
-  await expect(length).toHaveText('2 words · 10 chars');
+test('Save draft puts the entry away among the drafts, without the strip', async ({ page }) => {
+  await startPlainDiary(page);
+  await page.getByRole('button', { name: 'New entry', exact: true }).click();
+  const saveDraft = page.getByRole('button', { name: 'Save draft' });
+  // Nothing to put away yet.
+  await expect(saveDraft).toBeDisabled();
+
+  await page.getByPlaceholder('Title', { exact: true }).fill('For later');
+  await saveDraft.click();
+  await expect(page.locator('.ProseMirror')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Continue writing/ })).toHaveCount(0);
+
+  // The toast says where it went and reopens it.
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByPlaceholder('Title', { exact: true })).toHaveValue('For later');
+
+  // Minimizing it now parks it in the strip again.
+  await page.getByRole('button', { name: 'Minimize' }).click();
+  await expect(page.getByRole('button', { name: /^Continue writing/ })).toContainText('For later');
 });
 
 test('undo and redo buttons appear once writing starts and step through the body history', async ({ page }) => {
@@ -65,33 +56,6 @@ test('undo and redo buttons appear once writing starts and step through the body
   await redo.click();
   await expect(body).toContainText('Dear diary');
   await expect(redo).toBeDisabled();
-});
-
-test('the length count follows the chosen counts and can stay visible while typing', async ({ page }) => {
-  await startPlainDiary(page);
-  await page.getByRole('button', { name: 'Settings' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
-  const counts = settings.getByRole('button', { name: /^Count while writing/ });
-  const hides = settings.getByRole('switch', { name: 'Hide the count while typing' });
-  await counts.click();
-  await settings.getByRole('option', { name: 'Words' }).click();
-  await expect(settings.getByText('Shown in the editor, like “248 words”')).toBeVisible();
-  await hides.click();
-  await settings.getByRole('button', { name: 'Close' }).click();
-
-  await page.getByRole('button', { name: 'New entry', exact: true }).click();
-  const count = page.getByTestId('entry-count');
-  await page.locator('.ProseMirror').click();
-  await page.keyboard.type('Dear diary');
-  await expect(count).toHaveText('2 words');
-  await expect(count).toHaveCSS('opacity', '1');
-
-  // Without a count there is nothing to hide, nor anything in the footer.
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await counts.click();
-  await settings.getByRole('option', { name: 'Off' }).click();
-  await expect(hides).toBeDisabled();
 });
 
 test('a select at the bottom of Settings opens upwards and Escape closes only its list', async ({ page }) => {

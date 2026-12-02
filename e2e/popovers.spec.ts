@@ -100,7 +100,7 @@ for (const touch of [false, true]) {
       await expectClosed(trigger, picker);
 
       await press(trigger);
-      await press(pane.getByTestId('entry-status')); // outside, and never under the picker
+      await press(pane.locator('footer')); // outside, and never under the picker
       await expectClosed(trigger, picker);
     });
 

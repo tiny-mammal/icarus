@@ -85,7 +85,6 @@ test('restores an autosaved draft after a reload', async ({ page }) => {
   await startWriting(page);
   await page.getByPlaceholder('Title', { exact: true }).fill('Half-written');
   await page.locator('.ProseMirror').fill('Draft body');
-  await expect(page.getByTestId('entry-status')).toContainText('Draft saved');
   await page.getByRole('button', { name: 'Minimize' }).click();
 
   await page.reload();

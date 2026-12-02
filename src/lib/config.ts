@@ -6,12 +6,11 @@
 import { storage } from './storage';
 import { parseDateFormat, type DateFormat, type WeekStart } from './date';
 import { SPELL_WORDS_ITEM } from './storage/types';
-import { parseLengthCount, type LengthCount } from './text-count';
 import { parseSearchOrder, type SearchOrder } from './search';
 import { isLocale, type Locale } from './i18n/locales';
 import type { SealedSecret } from './biometric-native';
 
-export type { DateFormat, WeekStart, LengthCount, SearchOrder };
+export type { DateFormat, WeekStart, SearchOrder };
 
 const STORE = 'settings' as const;
 
@@ -142,24 +141,6 @@ export async function getSavedSearchOrder(): Promise<SearchOrder> {
 
 export async function setSavedSearchOrder(order: SearchOrder): Promise<void> {
   await storage.setItem(STORE, 'searchOrder', order);
-}
-
-/** What the editor's length count shows: words, characters, both or nothing. */
-export async function getSavedLengthCount(): Promise<LengthCount> {
-  return parseLengthCount(await storage.getItem<LengthCount>(STORE, 'lengthCount'));
-}
-
-export async function setSavedLengthCount(shown: LengthCount): Promise<void> {
-  await storage.setItem(STORE, 'lengthCount', shown);
-}
-
-/** Whether the length count steps aside while typing. On by default. */
-export async function getSavedCountHidesWhileTyping(): Promise<boolean> {
-  return (await storage.getItem<boolean>(STORE, 'countHidesWhileTyping')) !== false;
-}
-
-export async function setSavedCountHidesWhileTyping(enabled: boolean): Promise<void> {
-  await storage.setItem(STORE, 'countHidesWhileTyping', enabled);
 }
 
 /** Whether scores and habits give a short haptic tick. On by default. */

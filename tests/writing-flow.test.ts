@@ -101,14 +101,11 @@ describe('writing in the day pane', () => {
     expect(app.drafts).toEqual([]);
   });
 
-  it('shows when the work is saved, and keeps it minimized on closing', async () => {
+  it('keeps the work minimized on closing', async () => {
     const app = await openApp();
     await app.newEntryOn('2026-12-05');
     app.draftTitle = 'Half-written';
-    expect(app.draftSaved).toBe(false);
-
     expect(await app.flushDraftNow()).toBe(true);
-    expect(app.draftSaved).toBe(true);
 
     app.closeEditor();
     expect(app.editing).toBe(false);
@@ -139,6 +136,26 @@ describe('writing in the day pane', () => {
     app.resumeParked();
     await vi.waitFor(() => expect(app.editing).toBe(true));
     expect(app.draftTitle).toBe('Older');
+  });
+
+  it('puts a draft away with Save draft, out of the strip until it is reopened', async () => {
+    const app = await openApp();
+    await app.newEntryOn('2026-12-05');
+    app.draftTitle = 'For later';
+    await app.shelveDraft();
+
+    expect(app.editing).toBe(false);
+    expect(app.hasEditorContent()).toBe(false);
+    expect(app.parkedDraft).toBeNull();
+    expect(app.drafts.map((d) => [d.title, d.shelved])).toEqual([['For later', true]]);
+    expect(app.toasts.map((toast) => toast.message)).toEqual(['Saved to drafts']);
+
+    // Reopened from the toast and minimized again, it is back in the strip.
+    app.toasts[0].action?.run();
+    await vi.waitFor(() => expect(app.editing).toBe(true));
+    app.closeEditor();
+    await vi.waitFor(() => expect(app.drafts[0].shelved).toBeUndefined());
+    expect(app.parkedDraft?.title).toBe('For later');
   });
 
   it('closes an empty editor quietly', async () => {

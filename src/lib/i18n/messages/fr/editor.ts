@@ -16,16 +16,18 @@ export default {
   minimize: 'Réduire',
   minimizeHint: 'Réduire — reprendre plus tard depuis la bande des brouillons',
 
-  /** Status in the editor footer: the work is autosaved as a draft, not yet saved as an entry. */
-  draftSaved: 'Brouillon enregistré',
-  /** A shorter "Draft saved", for very narrow screens. */
-  draftSavedShort: 'Enregistré',
+  /** Puts the entry away among the saved drafts, unlike minimizing, which keeps it in the strip. */
+  saveDraft: 'Enregistrer le brouillon',
+  /** A shorter "Save draft", for very narrow screens. */
+  saveDraftShort: 'Brouillon',
+  /** Toast once "Save draft" has put the entry away. */
+  draftShelved: 'Enregistré dans les brouillons',
   saveEntry: 'Enregistrer l’entrée',
   save: 'Enregistrer',
   /** The Save button while the entry is being written to the diary. */
   saving: 'Enregistrement',
 
-  /** Length of the entry, as the editor and the reader show it. */
+  /** Length of the entry, as the reader shows it. */
   chars: plural({ one: '{count} caractère', other: '{count} caractères' }),
   /** Both counts side by side; `{words}` and `{chars}` are already written out, like "12 words". */
   lengthBoth: '{words} · {chars}',

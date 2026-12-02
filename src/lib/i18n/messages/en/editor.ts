@@ -16,16 +16,18 @@ export default {
   minimize: 'Minimize',
   minimizeHint: 'Minimize — keep writing later from the strip',
 
-  /** Status in the editor footer: the work is autosaved as a draft, not yet saved as an entry. */
-  draftSaved: 'Draft saved',
-  /** A shorter "Draft saved", for very narrow screens. */
-  draftSavedShort: 'Saved',
+  /** Puts the entry away among the saved drafts, unlike minimizing, which keeps it in the strip. */
+  saveDraft: 'Save draft',
+  /** A shorter "Save draft", for very narrow screens. */
+  saveDraftShort: 'Draft',
+  /** Toast once "Save draft" has put the entry away. */
+  draftShelved: 'Saved to drafts',
   saveEntry: 'Save entry',
   save: 'Save',
   /** The Save button while the entry is being written to the diary. */
   saving: 'Saving',
 
-  /** Length of the entry, as the editor and the reader show it. */
+  /** Length of the entry, as the reader shows it. */
   chars: plural({ one: '{count} char', other: '{count} chars' }),
   /** Both counts side by side; `{words}` and `{chars}` are already written out, like "12 words". */
   lengthBoth: '{words} · {chars}',
