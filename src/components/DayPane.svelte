@@ -362,7 +362,7 @@
                and only builds the one sliding in. -->
           {#each pages as p, i (pageId(p, i))}
             <div
-              class="h-full w-full shrink-0 [touch-action:pan-y] overflow-y-auto overscroll-contain px-5 pt-5 {app.parkedDraft ? 'pb-[calc(6rem+env(safe-area-inset-bottom))]' : 'pb-[calc(4rem+env(safe-area-inset-bottom))]'} [scroll-padding-block:2rem] sm:px-[var(--pane-gutter)] sm:pt-6"
+              class="h-full w-full shrink-0 [touch-action:pan-y] overflow-y-auto overscroll-contain px-5 pt-5 {app.parkedDraft ? 'pb-[calc(9rem+env(safe-area-inset-bottom))]' : 'pb-[calc(5rem+env(safe-area-inset-bottom))]'} [scroll-padding-block:2rem] sm:px-[var(--pane-gutter)] sm:pt-6"
               aria-hidden={i === 1 ? undefined : 'true'}
               inert={i !== 1}
               use:currentReader={i === 1}

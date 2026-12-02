@@ -187,7 +187,7 @@ test('a back-to-top button returns a long feed and a long entry to the top', asy
     Array.from({ length: 60 }, (_, i) => ({
       date: dateKey(new Date(2026, 0, 1 + i)),
       title: `Day ${i}`,
-      body: i === 59 ? Array(40).fill('A long paragraph about the day.').join('\n\n') : 'A short note.',
+      body: i === 59 ? [...Array(40).fill('A long paragraph about the day.'), 'The final line.'].join('\n\n') : 'A short note.',
     })),
   );
   await importPlainIcs(page, ics);
@@ -201,10 +201,27 @@ test('a back-to-top button returns a long feed and a long entry to the top', asy
   await expect.poll(() => feed.evaluate((el) => el.scrollTop)).toBe(0);
   await expect(toTop).toHaveCount(0);
 
+  // A parked draft moves the floating button up; the final feed row must clear it.
+  await page.getByRole('button', { name: 'New entry', exact: true }).click();
+  await page.getByPlaceholder('Title', { exact: true }).fill('Parked draft');
+  await page.getByRole('button', { name: 'Minimize' }).click();
+  await feed.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const lastRow = feed.getByRole('button', { name: /Day 0$/ });
+  await expect(toTop).toBeVisible();
+  await expect.poll(async () => (await lastRow.boundingBox())!.y + (await lastRow.boundingBox())!.height)
+    .toBeLessThanOrEqual((await toTop.boundingBox())!.y);
+  await toTop.tap();
+  await expect.poll(() => feed.evaluate((el) => el.scrollTop)).toBe(0);
+
   // A long entry read in the day pane.
   await page.getByRole('button', { name: /Day 59$/ }).tap();
   const reader = page.locator('aside .overflow-y-auto:not([inert])');
   await reader.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const finalLine = reader.getByText('The final line.');
+  const readerTopButton = page.locator('aside').getByRole('button', { name: 'Back to top' });
+  await expect(readerTopButton).toBeVisible();
+  await expect.poll(async () => (await finalLine.boundingBox())!.y + (await finalLine.boundingBox())!.height)
+    .toBeLessThanOrEqual((await readerTopButton.boundingBox())!.y);
   await page.locator('aside').getByRole('button', { name: 'Back to top' }).tap();
   await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBe(0);
 });

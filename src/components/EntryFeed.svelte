@@ -171,8 +171,8 @@
           </li>
         {/each}
       </ol>
-      <!-- Room to scroll the last entry clear of the floating write button. -->
-      <div class="h-[calc(6rem+env(safe-area-inset-bottom))]"></div>
+      <!-- Keep the last entry clear of the floating controls. -->
+      <div class={app.parkedDraft ? 'h-[calc(9rem+env(safe-area-inset-bottom))]' : 'h-[calc(6rem+env(safe-area-inset-bottom))]'}></div>
     {/if}
   </div>
 
