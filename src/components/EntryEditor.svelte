@@ -118,13 +118,13 @@
   aria-label={app.editingUid ? t.editor.editEntry : t.editor.newEntry}
 >
   <header
-    class="flex items-center justify-between gap-2 border-b border-slate py-3 pr-2 pl-4 sm:gap-3 sm:py-5 sm:pr-[var(--pane-gutter)] sm:pl-[calc(var(--pane-gutter)-0.25rem)]"
+    class="flex items-center justify-between gap-2 border-b border-slate py-3 pr-2 pl-4 sm:gap-8 sm:py-5 sm:pr-[var(--pane-gutter)] sm:pl-[calc(var(--pane-gutter)-0.25rem)]"
   >
-    <div class="flex min-w-0 items-center gap-3">
+    <div class="flex min-w-0 items-center gap-3 sm:flex-1 sm:gap-4">
       <DatePicker bind:value={app.draftDateKey} align="left" />
       <!-- The day being written about: its score and habits, without leaving the text.
         On phones it yields to the date (and clips) when the buttons leave little room. -->
-      <div class="min-w-0 max-sm:overflow-hidden">
+      <div class="min-w-0 max-sm:overflow-hidden sm:flex-1">
         <DayTracker dayKey={app.draftDateKey} writing />
       </div>
     </div>

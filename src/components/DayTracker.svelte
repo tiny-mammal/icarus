@@ -30,8 +30,20 @@
   const habits = $derived(activeHabits(app.tracker));
   const score = $derived(record.score);
   const done = $derived(habits.filter((h) => record.marks[h.id] === 'done').length);
-  // Past a handful, dots stop being readable at a glance: count instead.
-  const MAX_DOTS = 5;
+  const COMPACT_DOT_LIMIT = 5;
+  let availableWidth = $state(0);
+  let scoreWidth = $state(0);
+  let countWidth = $state(0);
+  const expanded = $derived(writing && !viewport.compact);
+  const dotLimit = $derived.by(() => {
+    if (!expanded || !availableWidth) return COMPACT_DOT_LIMIT;
+    // Leave room for button padding and the gap between the score and habits.
+    const dotsWidth = availableWidth - scoreWidth - 20;
+    // Each dot is 7px wide, with 5px between dots.
+    const capacity = Math.floor((dotsWidth + 5) / 12);
+    if (capacity >= habits.length) return capacity;
+    return Math.max(0, Math.floor((dotsWidth - countWidth - 8 + 5) / 12));
+  });
   // A run of one day says nothing the score doesn't.
   const run = $derived.by(() => {
     const found = app.passRun(dayKey);
@@ -68,7 +80,7 @@
   }
 </script>
 
-<div class="relative" use:clickOutside={() => !viewport.compact && (open = false)}>
+<div class="relative" bind:clientWidth={availableWidth} use:clickOutside={() => !viewport.compact && (open = false)}>
   <button
     type="button"
     class="-mx-1.5 -my-1 flex items-center gap-2 rounded-md px-1.5 py-1 text-[0.7rem] font-medium text-muted transition-colors hover:bg-slate hover:text-text
@@ -84,52 +96,63 @@
     bind:this={trigger}
     data-testid="day-tracker"
   >
-    <span class="flex items-center gap-1 tabular-nums">
-      <svg
-        class={best ? 'rainbow-text' : ''}
-        style:color={sunTint}
-        width="12"
-        height="12"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="4.5" fill={score ? 'currentColor' : 'none'} />
-        <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
-      </svg>
-      {#if score}
-        <span class={score.scale === app.tracker.scoreScale ? 'text-text' : ''}>
-          {score.scale === app.tracker.scoreScale ? score.value : `${score.value}/${score.scale}`}
+    <span class="flex shrink-0 items-center gap-2" bind:offsetWidth={scoreWidth}>
+      <span class="flex items-center gap-1 tabular-nums">
+        <svg
+          class={best ? 'rainbow-text' : ''}
+          style:color={sunTint}
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="4.5" fill={score ? 'currentColor' : 'none'} />
+          <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+        </svg>
+        {#if score}
+          <span class={score.scale === app.tracker.scoreScale ? 'text-text' : ''}>
+            {score.scale === app.tracker.scoreScale ? score.value : `${score.value}/${score.scale}`}
+          </span>
+        {:else if !habits.length && !writing}
+          <span>{t.tracker.scoreTheDay}</span>
+        {/if}
+      </span>
+      {#if run}
+        <span
+          class="flex items-center gap-0.5 tabular-nums {best ? 'rainbow-text' : ''}"
+          style:color={sunTint}
+          data-testid="pass-run"
+        >
+          <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d={run.passed ? 'M12 4 22 19H2z' : 'M12 20 2 5h20z'} />
+          </svg>
+          {run.length}
         </span>
-      {:else if !habits.length && !writing}
-        <span>{t.tracker.scoreTheDay}</span>
       {/if}
     </span>
-    {#if run}
-      <span
-        class="flex items-center gap-0.5 tabular-nums {best ? 'rainbow-text' : ''}"
-        style:color={sunTint}
-        data-testid="pass-run"
-      >
-        <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d={run.passed ? 'M12 4 22 19H2z' : 'M12 20 2 5h20z'} />
-        </svg>
-        {run.length}
-      </span>
-    {/if}
-    {#if habits.length > MAX_DOTS}
-      <span class="tabular-nums">{done}/{habits.length}</span>
-    {:else if habits.length}
-      <span class="flex items-center gap-[3px]">
-        {#each habits as habit (habit.id)}
+    {#if habits.length && dotLimit > 0 && (expanded || habits.length <= dotLimit)}
+      <span class="flex shrink-0 items-center {expanded ? 'gap-[5px]' : 'gap-[3px]'}" aria-hidden="true">
+        {#each habits.slice(0, dotLimit) as habit (habit.id)}
           <HabitMarkIcon mark={record.marks[habit.id]} dot />
         {/each}
       </span>
     {/if}
+    {#if habits.length > dotLimit}
+      <span class="shrink-0 tabular-nums" aria-hidden="true">{done}/{habits.length}</span>
+    {/if}
   </button>
+
+  {#if expanded && habits.length}
+    <span
+      class="pointer-events-none invisible absolute top-0 left-0 whitespace-nowrap text-[0.7rem] font-medium tabular-nums"
+      bind:offsetWidth={countWidth}
+      aria-hidden="true"
+    >{done}/{habits.length}</span>
+  {/if}
 
   {#if open}
     {#if viewport.compact}

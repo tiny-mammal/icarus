@@ -10,11 +10,19 @@
 </script>
 
 {#if dot}
-  <span
-    class="block h-[7px] w-[7px] rounded-full
-      {mark === 'done' ? 'bg-text' : mark === 'missed' ? 'h-[2px] w-[7px] rounded-none bg-muted' : 'border border-muted/70'}"
+  <svg
+    class="block size-[7px] shrink-0 overflow-visible"
+    viewBox="0 0 7 7"
     aria-hidden="true"
-  ></span>
+  >
+    {#if mark === 'done'}
+      <circle cx="3.5" cy="3.5" r="3.25" class="fill-text" />
+    {:else if mark === 'missed'}
+      <rect y="2.5" width="7" height="2" class="fill-muted" />
+    {:else}
+      <circle cx="3.5" cy="3.5" r="2.75" class="fill-none stroke-muted/70" />
+    {/if}
+  </svg>
 {:else}
   <span
     class="grid h-[1.375rem] w-[1.375rem] shrink-0 place-items-center rounded-full border transition-colors
