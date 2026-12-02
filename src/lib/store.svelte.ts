@@ -1774,6 +1774,7 @@ class AppStore {
   get overlayOpen(): boolean {
     return (
       this.editing ||
+      this.calendarOpen ||
       this.settingsOpen ||
       this.statsOpen ||
       this.legacyScoresOpen ||

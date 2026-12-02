@@ -25,6 +25,29 @@ const DIARY_ICS = diaryIcs([
   { date: '2026-06-20', title: 'Midsummer' },
 ]);
 
+test('opens the calendar from an entry date and returns to the selected day', async ({ page, context }) => {
+  await importPlainIcs(page, DIARY_ICS);
+  const cdp = await context.newCDPSession(page);
+  await page.getByRole('button', { name: /Morning walk$/ }).click();
+  const pane = page.getByRole('complementary');
+  const date = pane.getByRole('button', { name: /open calendar/ });
+  await date.click();
+  const sheet = page.getByRole('dialog', { name: 'Calendar' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator('button[aria-haspopup="dialog"]')).toContainText('June 2026');
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const grid = (await sheet.locator('[data-daykey]').first().boundingBox())!;
+  await drag(cdp, [340, grid.y + 60], [60, grid.y + 70]);
+  await expect(sheet.locator('button[aria-haspopup="dialog"]')).toContainText('July 2026');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(pane.getByRole('article')).toContainText('Morning walk');
+  await date.click();
+  await sheet.getByRole('button', { name: /Midsummer$/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(pane.getByRole('article')).toContainText('Midsummer');
+});
+
 test('lists every entry, jumps through the calendar sheet and swipes days', async ({ page, context }) => {
   await importPlainIcs(page, DIARY_ICS);
   const cdp = await context.newCDPSession(page);

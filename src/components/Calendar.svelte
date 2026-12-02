@@ -65,7 +65,7 @@
 
   function onDayKeydown(e: KeyboardEvent): void {
     // While the day pane is open, the arrows belong to its day navigation.
-    if (app.selectedKey) return;
+    if (app.selectedKey && !app.calendarOpen) return;
     const base = keyToDate(focusedKey ?? rovingKey);
     const target = calendarKeyTarget(base, e.key, app.weekStart);
     if (!target) return;
@@ -347,13 +347,13 @@
   </div>
 
   <!-- Day grid. Edge to edge, so the neighbouring month slides in from the edge. -->
-  <!-- On phones the open day covers the calendar, so it doesn't page underneath. -->
+  <!-- On phones the open day covers the calendar unless its sheet is open. -->
   <div
     class="-mx-3 shrink-0 [touch-action:pan-y] overflow-hidden sm:-mx-10 sm:min-h-0 sm:flex-1"
     use:dragPager={{
       track: trackEl,
       onpage: showMonth,
-      enabled: !pickerOpen && !(viewport.compact && app.selectedKey),
+      enabled: !pickerOpen && !(viewport.compact && app.selectedKey && !app.calendarOpen),
       reducedMotion: viewport.reducedMotion,
     }}
   >
