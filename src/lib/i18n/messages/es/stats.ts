@@ -31,18 +31,39 @@ export default {
     /** Weekly and monthly bars show an amount per day, not a total. */
     barsWeeklyPerDay: 'Semanal (por día)',
     barsMonthlyPerDay: 'Mensual (por día)',
+    barsYearly: 'Anual',
+    barsYearlyPerDay: 'Anual (por día)',
+    /** What the chart shows: a smoothed trend, or one bar per day, week, month or year. */
+    modeLabel: 'Gráfico',
+    modes: { trend: 'Tendencia', day: 'Días', week: 'Semanas', month: 'Meses', year: 'Años' },
   },
 
+  /** `{value}` is an amount per day, like “120 per day”. */
+  perDay: '{value} al día',
+
   writing: {
-    /** A short label above a figure (all capitals): the number of entries. */
+    /** A short label above a figure: the number of entries. */
     entries: 'Entradas',
-    characters: 'Caracteres',
+    words: 'Palabras',
+    /** A unit set in a quieter tone beside a number, like “120 words”. */
+    wordUnit: plural({ one: 'palabra', other: 'palabras' }),
     /** Short for “average entry”: fits a small tile label. */
     averageEntry: 'Med. entrada',
-    charactersPerEntry: 'Caracteres por entrada',
-    bestDay: 'Mejor día',
+    daysWritten: 'Días escritos',
+    /** `{done}` of the `{count}` days that could hold an entry. */
+    daysWrittenOf: plural({ one: '{done} de {count} día', other: '{done} de {count} días' }),
+    currentStreak: 'Racha actual',
+    /** The longest run of days written in a row. */
+    longestStreak: 'Racha más larga',
+    streakIsRecord: 'Tu mejor racha',
+    streakOngoing: 'Días seguidos',
+    noStreak: 'Escribe hoy para empezar una',
+    /** `{date}` is a month and year, like “March 2025”. */
+    streakUntil: 'Hasta {date}',
+    neverWritten: 'Aún no has escrito nada',
 
     charactersPerDay: 'Caracteres por día',
+    charactersWritten: 'Caracteres escritos',
     chartLabel: 'Caracteres escritos en el periodo elegido',
     /** `{characters}` is like “1,200 characters”, `{entries}` like “3 entries”. */
     chartTotals: '{characters} · {entries}',
@@ -102,6 +123,33 @@ export default {
     daysGivenEachScore: 'Días con cada puntuación',
     /** One bar of the distribution; `{days}` is like “3 days”. */
     scoreDays: 'Puntuación {value}: {days}',
+  },
+
+  patterns: {
+    /** The section's heading, which follows what the days are grouped by. */
+    titles: {
+      weekday: 'Media por día de la semana',
+      month: 'Media por mes',
+      season: 'Media por estación',
+      year: 'Media por año',
+    },
+    /** The short choices beside the heading. */
+    dimensionLabel: 'Agrupar por',
+    dimensions: { weekday: 'Día', month: 'Mes', season: 'Estación', year: 'Año' },
+    seasons: { spring: 'Primavera', summer: 'Verano', autumn: 'Otoño', winter: 'Invierno' },
+    highest: 'Más alto',
+    average: 'Media',
+    lowest: 'Más bajo',
+    /** What the measure select on tracking picks: the day's score or a habit. */
+    measureLabel: 'Medida',
+    score: 'Puntuación',
+    /** The legend under the writing bars and the percentages below them. */
+    charactersPerDay: 'Caracteres al día',
+    shareWritten: 'Días escritos',
+    /** One bar, as a screen reader reads it and as its tooltip says. */
+    bucket: '{label}: {value}',
+    bucketWriting: '{label}: {value} caracteres al día, escrito el {share} de los días',
+    noData: 'Nada que comparar en este periodo.',
   },
 
   habits: {

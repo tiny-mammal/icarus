@@ -47,7 +47,7 @@
   </div>
 
   <div>
-    <p class="text-[0.65rem] font-medium tracking-wider text-muted uppercase">{t.stats.habits.current}</p>
+    <p class="text-xs text-muted">{t.stats.habits.current}</p>
     <p
       class="text-lg font-semibold tabular-nums tracking-tight {record ? 'text-sun' : 'text-text'}"
     >
@@ -67,7 +67,7 @@
     </p>
   </div>
   <div class="col-span-2 sm:col-span-1">
-    <p class="text-[0.65rem] font-medium tracking-wider text-muted uppercase">{t.stats.habits.best}</p>
+    <p class="text-xs text-muted">{t.stats.habits.best}</p>
     <p class="text-lg font-semibold tabular-nums tracking-tight text-text">
       {stats.best?.length ?? 0}
       <span class="text-xs font-normal text-muted">{fmt(t.stats.dayUnit, { count: stats.best?.length ?? 0 })}</span>

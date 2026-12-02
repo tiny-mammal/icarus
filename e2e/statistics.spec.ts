@@ -33,8 +33,11 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Statistics' });
 const card = (page: Page, label: string) =>
   dialog(page).getByRole('group', { name: label, exact: true });
 
+const periodSelect = (page: Page) =>
+  dialog(page).getByRole('button', { name: /^Statistics period/ });
+
 async function switchPeriod(page: Page, option: string): Promise<void> {
-  await dialog(page).locator('button[aria-haspopup="listbox"]').click();
+  await periodSelect(page).click();
   await page.getByRole('option', { name: option }).click();
 }
 
@@ -43,11 +46,12 @@ test('shows totals, chart and top days for the selected period', async ({ page }
   await page.getByRole('button', { name: 'Statistics' }).click();
   await expect(dialog(page)).toBeVisible();
 
-  // All time is the default: 4 entries and 24 characters across three days.
+  // All time is the default: 4 one-word entries and 24 characters across three days.
   await expect(card(page, 'Entries')).toContainText('4');
-  await expect(card(page, 'Characters')).toContainText('24');
-  await expect(card(page, 'Avg. entry')).toContainText('6');
-  await expect(card(page, 'Best day')).toContainText('11 characters');
+  await expect(card(page, 'Words')).toContainText('24 characters');
+  await expect(card(page, 'Avg. entry')).toContainText('6 characters');
+  await expect(card(page, 'Days written')).toContainText('3 of 401 days');
+  await expect(card(page, 'Writing streak')).toContainText('1');
   await expect(
     dialog(page).getByRole('img', { name: 'Characters written over the selected period' }),
   ).toBeVisible();
@@ -59,19 +63,41 @@ test('shows totals, chart and top days for the selected period', async ({ page }
   // Only today falls inside the last 30 days.
   await switchPeriod(page, 'Last 30 days');
   await expect(card(page, 'Entries')).toContainText('2');
-  await expect(card(page, 'Characters')).toContainText('11');
-  await expect(card(page, 'Avg. entry')).toContainText('6'); // 5.5 rounds up
+  await expect(card(page, 'Words')).toContainText('11 characters');
+  await expect(card(page, 'Avg. entry')).toContainText('6 characters'); // 5.5 rounds up
 
   // The trailing year adds the entry from 40 days ago.
   await switchPeriod(page, 'Last year');
   await expect(card(page, 'Entries')).toContainText('3');
-  await expect(card(page, 'Characters')).toContainText('14');
+  await expect(card(page, 'Words')).toContainText('14 characters');
+});
+
+test('the chart switches to bars and the averages regroup', async ({ page }) => {
+  await importDiary(page);
+  await page.getByRole('button', { name: 'Statistics' }).click();
+  const chart = dialog(page).getByRole('group', { name: 'Chart' });
+
+  // All time spans three calendar years, so yearly bars are offered.
+  await chart.getByRole('button', { name: 'Years' }).click();
+  await expect(dialog(page).getByRole('heading', { name: 'Characters written' })).toBeVisible();
+  await expect(chart.getByRole('button', { name: 'Years' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Thirty days have no yearly bars: the nearest size stands in.
+  await switchPeriod(page, 'Last 30 days');
+  await expect(chart.getByRole('button', { name: 'Weeks' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(chart.getByRole('button', { name: 'Years' })).toHaveCount(0);
+
+  await switchPeriod(page, 'All time');
+  const groups = dialog(page).getByRole('group', { name: 'Group by' });
+  await expect(dialog(page).getByRole('heading', { name: 'Average by weekday' })).toBeVisible();
+  await groups.getByRole('button', { name: 'Season' }).click();
+  await expect(dialog(page).getByRole('list', { name: 'Average by season' }).getByRole('listitem')).toHaveCount(4);
 });
 
 test('a custom range narrows the statistics to the days picked', async ({ page }) => {
   await importDiary(page);
   await page.getByRole('button', { name: 'Statistics' }).click();
-  await dialog(page).locator('button[aria-haspopup="listbox"]').click();
+  await periodSelect(page).click();
   await page.getByRole('option', { name: 'Custom range…' }).click();
 
   // The picker opens on the period on show (all time), which ends today.
@@ -90,10 +116,10 @@ test('a custom range narrows the statistics to the days picked', async ({ page }
 
   await expect(picker).toBeHidden();
   await expect(card(page, 'Entries')).toContainText('3');
-  await expect(card(page, 'Characters')).toContainText('14');
+  await expect(card(page, 'Words')).toContainText('14 characters');
 
   // The custom range is now the chosen option, and Escape only closes the menu.
-  await dialog(page).locator('button[aria-haspopup="listbox"]').click();
+  await periodSelect(page).click();
   await expect(page.getByRole('option', { name: /Custom range/ })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -207,4 +233,52 @@ test('best and worst share one tile and keep their history when the period chang
   await expect(best).toContainText('Still going');
   await page.keyboard.press('Space');
   await expect(worst).toContainText('3 days');
+});
+
+test('hemisphere preference persists and changes seasonal writing and tracking averages', async ({ page }) => {
+  const year = new Date().getFullYear() - 1;
+  const january = `${year}-01-15`;
+  const july = `${year}-07-15`;
+  const tracker: Tracker = {
+    ...TRACKER,
+    days: new Map([
+      [january, { score: { value: 9, scale: 10 }, marks: {}, streaks: {} }],
+      [july, { score: { value: 2, scale: 10 }, marks: {}, streaks: {} }],
+    ]),
+  };
+  await importPlainIcs(page, diaryIcs([
+    { date: january, title: 'January', body: 'a'.repeat(100) },
+    { date: july, title: 'July', body: 'b' },
+  ], tracker));
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await settings.getByRole('button', { name: /^Hemisphere:/ }).click();
+  await page.getByRole('option', { name: 'Southern' }).click();
+  await expect(settings.getByRole('button', { name: 'Hemisphere: Southern' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Statistics' }).click();
+  await dialog(page).getByRole('group', { name: 'Group by' }).getByRole('button', { name: 'Season' }).click();
+  const seasonal = dialog(page).getByRole('list', { name: 'Average by season' });
+  const summer = seasonal.getByRole('listitem').nth(1);
+  const winter = seasonal.getByRole('listitem').nth(3);
+  const summerDescription = await summer.getAttribute('aria-label');
+  const winterDescription = await winter.getAttribute('aria-label');
+  await dialog(page).getByRole('button', { name: 'Tracking' }).click();
+  await expect(seasonal.getByRole('listitem').nth(1)).toHaveAttribute('aria-label', /9/);
+  await expect(seasonal.getByRole('listitem').nth(3)).toHaveAttribute('aria-label', /2/);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(settings.getByRole('button', { name: 'Hemisphere: Southern' })).toBeVisible();
+  await settings.getByRole('button', { name: /^Hemisphere:/ }).click();
+  await page.getByRole('option', { name: 'Northern' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Statistics' }).click();
+  await dialog(page).getByRole('group', { name: 'Group by' }).getByRole('button', { name: 'Season' }).click();
+  // The values swap seasons when the hemisphere changes.
+  const northSummer = await seasonal.getByRole('listitem').nth(1).getAttribute('aria-label');
+  const northWinter = await seasonal.getByRole('listitem').nth(3).getAttribute('aria-label');
+  expect(northSummer?.replace('Summer', '')).toBe(winterDescription?.replace('Winter', ''));
+  expect(northWinter?.replace('Winter', '')).toBe(summerDescription?.replace('Summer', ''));
 });

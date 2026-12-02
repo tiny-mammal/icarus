@@ -14,7 +14,9 @@
   /**
    * A statistics time series: one bar per bin and the moving average as a
    * line over them, with a hover tooltip whose content the caller supplies.
-   * The caller keeps the heading and the empty state.
+   * As `bars`, the line goes and the bars come forward: totals for a rate,
+   * the bin's own value for a mean. The caller keeps the heading and the
+   * empty state.
    */
   let {
     timeline,
@@ -24,6 +26,8 @@
     ticks,
     reference,
     rate = true,
+    bars = false,
+    format = compactNumber,
     tooltip,
   }: {
     timeline: Timeline;
@@ -39,6 +43,10 @@
     reference?: { value: number; label: string };
     /** Bars are amounts per day, so a week or month bar says so in the legend. */
     rate?: boolean;
+    /** Plain bars, without the moving average. */
+    bars?: boolean;
+    /** How a bar's value reads above it, when there is room. */
+    format?: (value: number) => string;
     /** The tooltip's content for the hovered bin. */
     tooltip: Snippet<[TimelineBin]>;
   } = $props();
@@ -48,7 +56,8 @@
     const { chart } = t.stats;
     if (unit === 'day') return chart.barsDaily;
     if (unit === 'week') return rate ? chart.barsWeeklyPerDay : chart.barsWeekly;
-    return rate ? chart.barsMonthlyPerDay : chart.barsMonthly;
+    if (unit === 'month') return rate ? chart.barsMonthlyPerDay : chart.barsMonthly;
+    return rate ? chart.barsYearlyPerDay : chart.barsYearly;
   };
 
   // --- chart geometry -----------------------------------------------------
@@ -61,32 +70,38 @@
   let hoverIndex = $state<number | null>(null);
 
   const bins = $derived(timeline.bins);
+  // As bars, a rate shows what was written in each bin, not its daily mean.
+  const barValue = (bin: TimelineBin) => (bars && rate ? bin.total : bin.value);
   const yMax = $derived(
     fixedMax ??
-      niceCeil(bins.reduce((max, bin) => Math.max(max, bin.value, bin.average ?? 0), 0)),
+      niceCeil(
+        bins.reduce((max, bin) => Math.max(max, barValue(bin), bars ? 0 : (bin.average ?? 0)), 0),
+      ),
   );
   const plotWidth = $derived(Math.max(0, chartWidth - PAD.left - PAD.right));
   // Each bin owns an equal band; its bar fills the band (minus a hairline gap
   // when bands are wide enough) and its average sits at the band's centre.
   const bandWidth = $derived(bins.length > 0 ? plotWidth / bins.length : 0);
-  const barGap = $derived(bandWidth >= 4 ? 1 : 0);
+  const barGap = $derived(bars ? Math.min(Math.max(bandWidth * 0.2, bandWidth >= 4 ? 1 : 0), 12) : bandWidth >= 4 ? 1 : 0);
+  // Each bar's figure above it, when the bars are wide enough to hold one.
+  const labelled = $derived(bars && bandWidth >= 34);
 
   function yOf(value: number): number {
     const span = yMax - yMin;
     return BASELINE - (span > 0 ? (Math.max(0, value - yMin) / span) * PLOT_HEIGHT : 0);
   }
 
-  const bars = $derived(
+  const rects = $derived(
     bins.map((bin, i) => ({
       x: PAD.left + i * bandWidth + barGap / 2,
       width: bandWidth - barGap,
-      top: yOf(bin.value),
+      top: yOf(barValue(bin)),
     })),
   );
-  const barPath = $derived(barsPath(bars, BASELINE));
+  const barPath = $derived(barsPath(rects, BASELINE));
   const averagePoints = $derived<(ChartPoint | null)[]>(
     bins.map((bin, i) =>
-      bin.average === null ? null : { x: PAD.left + (i + 0.5) * bandWidth, y: yOf(bin.average) },
+      bars || bin.average === null ? null : { x: PAD.left + (i + 0.5) * bandWidth, y: yOf(bin.average) },
     ),
   );
   // The line stops where there is nothing to average and starts again after;
@@ -134,7 +149,7 @@
   );
 
   const hoverBin = $derived(hoverIndex === null ? null : (bins[hoverIndex] ?? null));
-  const hoverBar = $derived(hoverIndex === null ? null : (bars[hoverIndex] ?? null));
+  const hoverBar = $derived(hoverIndex === null ? null : (rects[hoverIndex] ?? null));
   const hoverPoint = $derived(hoverIndex === null ? null : (averagePoints[hoverIndex] ?? null));
   const hoverX = $derived(hoverIndex === null ? 0 : PAD.left + (hoverIndex + 0.5) * bandWidth);
 
@@ -184,7 +199,7 @@
       />
     {/each}
 
-    <path d={barPath} fill="var(--color-text)" opacity="0.16" />
+    <path d={barPath} fill="var(--color-text)" opacity={bars ? 0.32 : 0.16} />
 
     {#if reference}
       <line
@@ -211,7 +226,7 @@
       <path
         d={barsPath([{ ...hoverBar, width: Math.max(hoverBar.width, 2) }], BASELINE)}
         fill="var(--color-text)"
-        opacity="0.5"
+        opacity={bars ? 0.75 : 0.5}
       />
     {/if}
 
@@ -252,6 +267,22 @@
     </span>
   {/each}
 
+  {#if labelled}
+    {#each bins as bin, i (bin.key)}
+      {#if rects[i] && rects[i].top < BASELINE}
+        <span
+          class="pointer-events-none absolute text-center text-[0.6rem] tabular-nums text-muted"
+          style:left="{rects[i].x}px"
+          style:width="{rects[i].width}px"
+          style:top="{rects[i].top - 15}px"
+          aria-hidden="true"
+        >
+          {format(barValue(bin))}
+        </span>
+      {/if}
+    {/each}
+  {/if}
+
   {#if hoverBin && tooltipBox}
     <div
       class="pointer-events-none absolute z-tooltip rounded-lg border border-slate bg-surface/95 px-2.5 py-1.5 shadow-lg shadow-black/40 backdrop-blur-sm"
@@ -281,15 +312,17 @@
     {/each}
   </div>
 
-  <div class="mt-2 flex items-center justify-end gap-4 text-[0.65rem] text-muted">
-    <span class="flex items-center gap-1.5">
-      <span class="inline-block h-2.5 w-1.5 rounded-[1px] bg-text/30"></span>
-      {barName(timeline.unit)}
-    </span>
-    <span class="flex items-center gap-1.5">
-      <span class="inline-block h-[2px] w-3 rounded-full bg-text"></span>
-      {fmt(t.stats.movingAverage, { count: timeline.averageDays })}
-    </span>
+  <div class="mt-2 flex min-h-4 items-center justify-end gap-4 text-[0.65rem] text-muted">
+    {#if !bars}
+      <span class="flex items-center gap-1.5">
+        <span class="inline-block h-2.5 w-1.5 rounded-[1px] bg-text/30"></span>
+        {barName(timeline.unit)}
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="inline-block h-[2px] w-3 rounded-full bg-text"></span>
+        {fmt(t.stats.movingAverage, { count: timeline.averageDays })}
+      </span>
+    {/if}
     {#if reference}
       <span class="flex items-center gap-1.5">
         <span class="inline-block w-3 border-t border-dashed border-sun"></span>

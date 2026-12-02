@@ -25,7 +25,10 @@ import {
 import { dateFormat, fmt, t } from './i18n/index.svelte';
 
 /** How many days one bar of the chart covers. */
-export type BinUnit = 'day' | 'week' | 'month';
+export type BinUnit = 'day' | 'week' | 'month' | 'year';
+
+/** Every bin size, finest first. */
+export const BIN_UNITS: readonly BinUnit[] = ['day', 'week', 'month', 'year'];
 
 /**
  * What one day holds: `total` is the characters written or the score given,
@@ -112,13 +115,52 @@ export function averageDaysFor(spanDays: number): number {
 function startsBin(day: Date, unit: BinUnit): boolean {
   if (unit === 'day') return true;
   if (unit === 'week') return day.getDay() === 1;
-  return day.getDate() === 1;
+  if (unit === 'month') return day.getDate() === 1;
+  return day.getDate() === 1 && day.getMonth() === 0;
+}
+
+/**
+ * Bin sizes worth offering as bars for the range `start`…`end`: enough bars
+ * to compare (two years, two months…) and few enough to tell apart.
+ */
+export function barUnitsFor(start: Date, end: Date): BinUnit[] {
+  const days = daysBetween(start, end) + 1;
+  const units: BinUnit[] = [];
+  if (days <= 92) units.push('day');
+  if (days >= 14 && days <= 3 * 366) units.push('week');
+  if (days >= 60) units.push('month');
+  if (end.getFullYear() > start.getFullYear()) units.push('year');
+  return units;
+}
+
+/** What the time chart shows: the smoothed trend, or bars of a given size. */
+export type ChartMode = 'trend' | BinUnit;
+
+/**
+ * The bars `mode` draws over `range`: its own size when offered there, or the
+ * nearest one that is. Null for the trend, or a range too short for bars.
+ */
+export function chartBarUnit(mode: ChartMode, range: { start: Date; end: Date } | null): BinUnit | null {
+  if (mode === 'trend' || !range) return null;
+  return nearestUnit(mode, barUnitsFor(range.start, range.end));
+}
+
+/** `unit` when `units` has it, or else the closest one they have (the coarser on a tie). */
+export function nearestUnit(unit: BinUnit, units: readonly BinUnit[]): BinUnit | null {
+  const rank = BIN_UNITS.indexOf(unit);
+  let best: BinUnit | null = null;
+  for (const candidate of units) {
+    const distance = Math.abs(BIN_UNITS.indexOf(candidate) - rank);
+    if (best === null || distance <= Math.abs(BIN_UNITS.indexOf(best) - rank)) best = candidate;
+  }
+  return best;
 }
 
 function binLabel(start: Date, unit: BinUnit, format: DateFormat): string {
   if (unit === 'day') return longDayLabel(start, format);
   if (unit === 'week') return fmt(t.nav.weekOf, { day: shortDayLabel(start, format) });
-  return monthLabel(start);
+  if (unit === 'month') return monthLabel(start);
+  return String(start.getFullYear());
 }
 
 /** Pick at most `max` items, spread evenly, always keeping first and last. */
@@ -145,13 +187,18 @@ export function buildTimeline(
   end: Date,
   format: DateFormat = 'auto',
   measure: TimelineMeasure = 'rate',
+  /** The bin size; picked from the range's length when unset. */
+  binUnit?: BinUnit,
 ): Timeline {
   const span = daysBetween(start, end) + 1;
   if (span <= 0) return EMPTY_TIMELINE;
 
-  const unit = binUnitFor(span);
+  const unit = binUnit ?? binUnitFor(span);
   const window = averageDaysFor(span);
-  const tickMode = span <= SHORT_RANGE_DAYS ? 'day' : span <= MONTH_TICKS_MAX_DAYS ? 'month' : 'year';
+  // Labels follow the range's length, but never more finely than the bins
+  // (yearly bins label every year, below).
+  const spanTicks = span <= SHORT_RANGE_DAYS ? 'day' : span <= MONTH_TICKS_MAX_DAYS ? 'month' : 'year';
+  const tickMode = unit === 'month' && spanTicks === 'day' ? 'month' : spanTicks;
   const monthNames = monthShortLabels();
   const dayMonth = dateFormat({ day: 'numeric', month: 'short' });
 
@@ -228,7 +275,9 @@ export function buildTimeline(
   });
 
   const ticks =
-    tickMode === 'day'
+    unit === 'year'
+      ? thin(bins.map((bin, index) => ({ index, label: bin.key.slice(0, 4) })), MAX_TICKS * 2)
+      : tickMode === 'day'
       ? thin(
           bins.map((bin, index) => ({ index, label: dayMonth.format(keyToDate(bin.key)) })),
           MAX_TICKS,

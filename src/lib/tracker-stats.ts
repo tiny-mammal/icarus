@@ -8,7 +8,8 @@
  * the period.
  */
 import { dateKey, daysBetween, addDays, keyToDate, startOfDay, type DateFormat } from './date';
-import { diaryDates, periodRange, type StatsPeriod } from './stats';
+import { computePatterns, type PatternDimension, type PatternOptions, type Patterns } from './patterns';
+import { diaryDates, periodRange, type StatsPeriod, type StatsRange } from './stats';
 import { EMPTY_TIMELINE, buildTimeline, type DayTotal, type Timeline } from './timeline';
 import {
   habitStreaks,
@@ -64,6 +65,8 @@ export interface ScoreStats {
   distribution: number[];
   /** Average score over time (no bins when there is nothing to chart). */
   timeline: Timeline;
+  /** The score of every day scored, in the period or not, on `scale`. */
+  days: ReadonlyMap<string, DayTotal>;
   /** The run of passing (or failing) days up to today; null with the pass streak off. */
   run: { passed: boolean; length: number } | null;
   /** The longest run of passing days ever; null with the pass streak off. */
@@ -74,6 +77,8 @@ export interface ScoreStats {
 
 export interface TrackerStats {
   period: StatsPeriod;
+  /** The days the period covers; null when there is nothing to cover. */
+  range: StatsRange | null;
   score: ScoreStats;
   /** Active habits first, longest streak first; then archived ones that were ever marked. */
   habits: HabitStats[];
@@ -90,6 +95,7 @@ const emptyScore = (tracker: Tracker): ScoreStats => ({
   passRate: null,
   distribution: Array.from({ length: tracker.scoreScale }, () => 0),
   timeline: EMPTY_TIMELINE,
+  days: new Map(),
   run: null,
   best: null,
   worst: null,
@@ -115,7 +121,7 @@ export function computeTrackerStats(
   format: DateFormat = 'auto',
 ): TrackerStats {
   const range = periodRange(period, diaryDates([], tracker), now);
-  if (!range) return { period, score: emptyScore(tracker), habits: [], empty: true };
+  if (!range) return { period, range, score: emptyScore(tracker), habits: [], empty: true };
 
   const todayKey = dateKey(now);
   const startKey = dateKey(range.start);
@@ -160,6 +166,7 @@ export function computeTrackerStats(
     score.passRate = score.passed / score.scored;
   }
   score.timeline = buildTimeline(totals, range.start, range.end, format, 'mean');
+  score.days = totals;
   if (tracker.passStreak) {
     score.run = passRun(tracker, days, todayKey, todayKey);
     score.best = scoreRuns(tracker, days, todayKey, true).best;
@@ -194,6 +201,7 @@ export function computeTrackerStats(
 
   return {
     period,
+    range,
     score,
     habits,
     empty: score.scored === 0 && habits.every(({ done, missed }) => done + missed === 0),
@@ -221,4 +229,42 @@ function countedDays(
   const span = daysBetween(keyToDate(from), keyToDate(to)) + 1;
   const waiting = to === todayKey && !tracker.days.get(todayKey)?.marks[habitId] ? 1 : 0;
   return Math.max(marked, span - waiting);
+}
+
+/** The average score by weekday, month, season or year. */
+export function scorePatterns(
+  tracker: Tracker,
+  range: StatsRange,
+  dimension: PatternDimension,
+  options: PatternOptions,
+): Patterns {
+  return computePatterns(range, dimension, options, 'mean', (key) => {
+    const score = tracker.days.get(key)?.score;
+    return score ? { total: scoreOn(score, tracker.scoreScale), count: 1 } : null;
+  });
+}
+
+/**
+ * How often a habit was done by weekday, month, season or year: out of the
+ * days its rate counts (see {@link countedDays}), from its first mark on.
+ */
+export function habitPatterns(
+  tracker: Tracker,
+  habit: HabitStats,
+  range: StatsRange,
+  dimension: PatternDimension,
+  options: PatternOptions,
+  now: Date = new Date(),
+): Patterns {
+  const { since } = habit;
+  const id = habit.habit.id;
+  const todayKey = dateKey(now);
+  const ends = tracker.unmarkedDays === 'end';
+  return computePatterns(range, dimension, options, 'mean', (key) => {
+    const mark = tracker.days.get(key)?.marks[id];
+    if (mark) return { total: mark === 'done' ? 1 : 0, count: 1 };
+    // An unmarked day counts as not done only once days without a mark end streaks.
+    if (!ends || since === null || key < since || key >= todayKey) return null;
+    return { total: 0, count: 1 };
+  });
 }

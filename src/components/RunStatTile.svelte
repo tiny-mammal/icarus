@@ -35,7 +35,7 @@
 
 <button
   type="button"
-  class="group min-w-0 rounded-xl text-left [&:hover>[role=group]]:border-faint"
+  class="group min-w-0 text-left [&:hover>[role=group]]:bg-slate-soft"
   aria-label={ariaLabel}
   use:tooltip={switchLabel}
   onclick={() => best = !best}
@@ -48,7 +48,7 @@
   >
     {#snippet header()}
       <div class="flex h-4 items-center justify-between gap-2 text-muted">
-        <span class="text-[0.65rem] font-medium tracking-wider uppercase">{label}</span>
+        <span class="truncate text-xs">{label}</span>
         <svg class="h-3.5 w-3.5 shrink-0 transition-colors group-hover:text-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4" />
         </svg>

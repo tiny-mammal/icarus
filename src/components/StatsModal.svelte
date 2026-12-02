@@ -8,7 +8,9 @@
   import WritingStats from './WritingStats.svelte';
   import { dragPager, pageTurner, watchPager } from '../lib/gestures';
   import { viewport } from '../lib/viewport.svelte';
+  import type { PatternDimension } from '../lib/patterns';
   import type { StatsPeriod } from '../lib/stats';
+  import type { ChartMode } from '../lib/timeline';
   import { hasTracking } from '../lib/tracker-stats';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -19,6 +21,9 @@
   ]);
 
   let period = $state<StatsPeriod>('all');
+  // Shared by both views, so a switch shows the same kind of chart.
+  let chartMode = $state<ChartMode>('trend');
+  let dimension = $state<PatternDimension>('weekday');
   let chosen = $state<View>('writing');
   // A diary that never tracked anything has no tracking view to switch to.
   const tracked = $derived(hasTracking(app.tracker));
@@ -118,9 +123,9 @@
             use:measureWhenCurrent={i === 1}
           >
             {#if page === 'tracking'}
-              <TrackingStats {period} />
+              <TrackingStats {period} bind:chartMode bind:dimension />
             {:else if page === 'writing'}
-              <WritingStats {period} />
+              <WritingStats {period} bind:chartMode bind:dimension />
             {/if}
           </div>
         {/each}

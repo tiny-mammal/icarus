@@ -54,7 +54,21 @@ function keepLiteral(match: string, escaped: string | undefined, at: number, tex
 
 /** Characters (code points) of the visible text, line breaks excluded. */
 export function countChars(markdown: string): number {
+  return charsOf(plainText(markdown));
+}
+
+/** Words of the visible text: runs of letters and digits, contractions included. */
+export function countWords(markdown: string): number {
+  return wordsOf(plainText(markdown));
+}
+
+/** Both counts at once, stripping the Markdown only once. */
+export function countText(markdown: string): { chars: number; words: number } {
   const text = plainText(markdown);
+  return { chars: charsOf(text), words: wordsOf(text) };
+}
+
+function charsOf(text: string): number {
   let n = text.length;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
@@ -64,9 +78,8 @@ export function countChars(markdown: string): number {
   return n;
 }
 
-/** Words of the visible text: runs of letters and digits, contractions included. */
-export function countWords(markdown: string): number {
-  return plainText(markdown).match(WORD)?.length ?? 0;
+function wordsOf(text: string): number {
+  return text.match(WORD)?.length ?? 0;
 }
 
 /** "120 words · 640 chars": the length line shown by the reader. */

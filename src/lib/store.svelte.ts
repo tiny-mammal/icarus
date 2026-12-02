@@ -47,6 +47,9 @@ import {
 } from './crypto/vault';
 import { BiometricError, biometric } from './biometric.svelte';
 import {
+  getSavedHemisphere,
+  setSavedHemisphere,
+  type Hemisphere,
   getSavedWeekStart,
   getSavedDateFormat,
   setSavedDateFormat,
@@ -238,6 +241,7 @@ class AppStore {
 
   /** How day labels are written (system locale by default). User preference. */
   dateFormat = $state<DateFormat>('auto');
+  hemisphere = $state<Hemisphere>('auto');
   /** Which end of the diary a new search starts from. */
   searchOrder = $state<SearchOrder>('newest');
 
@@ -325,6 +329,7 @@ class AppStore {
     void this.loadDraftsFromDisk();
     void this.loadWeekStart();
     void this.loadDateFormat();
+    void this.loadHemisphere();
     void this.loadSearchOrder();
     void this.loadSpellcheck();
     void this.loadTrackerHaptics();
@@ -560,6 +565,7 @@ class AppStore {
     this.drafts = [];
     this.weekStart = 1;
     this.dateFormat = 'auto';
+    this.hemisphere = 'auto';
     this.searchOrder = 'newest';
     this.spellcheck = true;
     this.trackerHaptics = true;
@@ -569,6 +575,7 @@ class AppStore {
       this.loadDraftsFromDisk(),
       this.loadWeekStart(),
       this.loadDateFormat(),
+      this.loadHemisphere(),
       this.loadSearchOrder(),
       this.loadSpellcheck(),
       this.loadTrackerHaptics(),
@@ -1215,6 +1222,19 @@ class AppStore {
   async setWeekStart(weekStart: WeekStart): Promise<void> {
     this.weekStart = weekStart;
     await this.savePreference('setWeekStart', setSavedWeekStart(weekStart));
+  }
+
+  async loadHemisphere(): Promise<void> {
+    try {
+      this.hemisphere = await getSavedHemisphere();
+    } catch (err) {
+      devError('loadHemisphere: could not read the hemisphere preference', err);
+    }
+  }
+
+  async setHemisphere(hemisphere: Hemisphere): Promise<void> {
+    this.hemisphere = hemisphere;
+    await this.savePreference('setHemisphere', setSavedHemisphere(hemisphere));
   }
 
   /** Restore the saved date-format preference on boot (defaults to the system locale). */

@@ -31,18 +31,39 @@ export default {
     /** Weekly and monthly bars show an amount per day, not a total. */
     barsWeeklyPerDay: 'Settimanale (al giorno)',
     barsMonthlyPerDay: 'Mensile (al giorno)',
+    barsYearly: 'Annuale',
+    barsYearlyPerDay: 'Annuale (al giorno)',
+    /** What the chart shows: a smoothed trend, or one bar per day, week, month or year. */
+    modeLabel: 'Grafico',
+    modes: { trend: 'Tendenza', day: 'Giorni', week: 'Settimane', month: 'Mesi', year: 'Anni' },
   },
 
+  /** `{value}` is an amount per day, like “120 per day”. */
+  perDay: '{value} al giorno',
+
   writing: {
-    /** A short label above a figure (all capitals): the number of entries. */
+    /** A short label above a figure: the number of entries. */
     entries: 'Voci',
-    characters: 'Caratteri',
+    words: 'Parole',
+    /** A unit set in a quieter tone beside a number, like “120 words”. */
+    wordUnit: plural({ one: 'parola', other: 'parole' }),
     /** Short for “average entry”: fits a small tile label. */
     averageEntry: 'Media voce',
-    charactersPerEntry: 'Caratteri per voce',
-    bestDay: 'Giorno migliore',
+    daysWritten: 'Giorni scritti',
+    /** `{done}` of the `{count}` days that could hold an entry. */
+    daysWrittenOf: plural({ one: '{done} su {count} giorno', other: '{done} su {count} giorni' }),
+    currentStreak: 'Serie attuale',
+    /** The longest run of days written in a row. */
+    longestStreak: 'Serie più lunga',
+    streakIsRecord: 'La tua più lunga',
+    streakOngoing: 'Giorni di fila',
+    noStreak: 'Scrivi oggi per iniziarne una',
+    /** `{date}` is a month and year, like “March 2025”. */
+    streakUntil: 'Fino a {date}',
+    neverWritten: 'Ancora niente di scritto',
 
     charactersPerDay: 'Caratteri al giorno',
+    charactersWritten: 'Caratteri scritti',
     chartLabel: 'Caratteri scritti nel periodo selezionato',
     /** `{characters}` is like “1.200 caratteri”, `{entries}` like “3 voci”. */
     chartTotals: '{characters} · {entries}',
@@ -102,6 +123,33 @@ export default {
     daysGivenEachScore: 'Giorni per ogni punteggio',
     /** One bar of the distribution; `{days}` is like “3 days”. */
     scoreDays: 'Punteggio {value}: {days}',
+  },
+
+  patterns: {
+    /** The section's heading, which follows what the days are grouped by. */
+    titles: {
+      weekday: 'Media per giorno della settimana',
+      month: 'Media per mese',
+      season: 'Media per stagione',
+      year: 'Media per anno',
+    },
+    /** The short choices beside the heading. */
+    dimensionLabel: 'Raggruppa per',
+    dimensions: { weekday: 'Giorno', month: 'Mese', season: 'Stagione', year: 'Anno' },
+    seasons: { spring: 'Primavera', summer: 'Estate', autumn: 'Autunno', winter: 'Inverno' },
+    highest: 'Più alto',
+    average: 'Media',
+    lowest: 'Più basso',
+    /** What the measure select on tracking picks: the day's score or a habit. */
+    measureLabel: 'Misura',
+    score: 'Punteggio',
+    /** The legend under the writing bars and the percentages below them. */
+    charactersPerDay: 'Caratteri al giorno',
+    shareWritten: 'Giorni scritti',
+    /** One bar, as a screen reader reads it and as its tooltip says. */
+    bucket: '{label}: {value}',
+    bucketWriting: '{label}: {value} caratteri al giorno, scritto nel {share} dei giorni',
+    noData: 'Niente da confrontare in questo periodo.',
   },
 
   habits: {

@@ -5,8 +5,10 @@
  */
 import type { DiaryEntry, Tracker } from './types';
 import {
+  addDays,
   addMonths,
   dateKey,
+  daysBetween,
   keyToDate,
   rangeLabel,
   startOfDay,
@@ -15,8 +17,10 @@ import {
 } from './date';
 import { t } from './i18n/index.svelte';
 import { isInvalidDate } from './ical';
-import { countChars } from './text-count';
+import { computePatterns, type PatternDimension, type PatternOptions, type Patterns } from './patterns';
+import { countText } from './text-count';
 import { EMPTY_TIMELINE, buildTimeline, type DayTotal, type Timeline } from './timeline';
+import type { StreakHistory } from './tracker';
 
 /** The fixed time windows the statistics modal offers. */
 export type StatsPreset = '30d' | '12m' | 'year' | 'all';
@@ -57,8 +61,20 @@ export interface DayStat {
 
 export interface DiaryStats {
   period: StatsPeriod;
+  /** The days the period covers; null when there is nothing to cover. */
+  range: StatsRange | null;
   totalEntries: number;
   totalChars: number;
+  totalWords: number;
+  /** Days in the period with at least one entry. */
+  daysWritten: number;
+  /**
+   * Days in the period that could hold writing: from the first entry ever (or
+   * the period's start, if later) to today (or its end, if earlier).
+   */
+  writableDays: number;
+  /** Days written in a row, over the whole diary: the run up to today and the longest. */
+  streak: StreakHistory;
   /** Mean characters per entry in the period (0 when there are none). */
   averageChars: number;
   /** Day with the most characters in the period (null when there are none). */
@@ -67,6 +83,10 @@ export interface DiaryStats {
   ranking: DayStat[];
   /** Characters-per-day series for the chart (no bins when nothing to chart). */
   timeline: Timeline;
+  /** Characters and entries of every day written, in the period or not. */
+  days: ReadonlyMap<string, DayTotal>;
+  /** The first day ever written (`YYYY-MM-DD`), or null. */
+  firstWritten: string | null;
 }
 
 const MAX_RANKING = 10;
@@ -84,17 +104,22 @@ const MAX_YEARS_FROM_TODAY = 200;
  * metric tracks actual writing volume.
  */
 export function entryChars(entry: DiaryEntry): number {
-  const hit = charCache.get(entry);
-  if (hit?.content === entry.content) return hit.chars;
-  const chars = countChars(entry.content);
-  charCache.set(entry, { content: entry.content, chars });
-  return chars;
+  return entryCounts(entry).chars;
+}
+
+/** Characters and words of an entry's body, counted like the editor's counter. */
+export function entryCounts(entry: DiaryEntry): { chars: number; words: number } {
+  const hit = countCache.get(entry);
+  if (hit?.content === entry.content) return hit;
+  const counts = { content: entry.content, ...countText(entry.content) };
+  countCache.set(entry, counts);
+  return counts;
 }
 
 // Counting means stripping Markdown, too slow to redo over a many-year diary
 // every time the period changes. Keyed by entry, checked against its content
 // so an edit made in place still recounts.
-const charCache = new WeakMap<DiaryEntry, { content: string; chars: number }>();
+const countCache = new WeakMap<DiaryEntry, { content: string; chars: number; words: number }>();
 
 export function isCustomRange(period: StatsPeriod): period is CustomRange {
   return typeof period === 'object';
@@ -178,30 +203,19 @@ export function computeStats(
   now: Date = new Date(),
   format: DateFormat = 'auto',
 ): DiaryStats {
-  const range = periodRange(period, entries.map((entry) => entry.date), now);
-  if (!range) {
-    return {
-      period,
-      totalEntries: 0,
-      totalChars: 0,
-      averageChars: 0,
-      bestDay: null,
-      ranking: [],
-      timeline: EMPTY_TIMELINE,
-    };
-  }
-
-  // Every day with writing, including days before the range: the chart's
-  // moving average looks back past its first bar.
+  // Every day with writing, including days outside the range: the chart's
+  // moving average looks back past its first bar, and streaks span all time.
   const totals = new Map<string, DayTotal>();
   const days = new Map<string, DayStat>();
+  const range = periodRange(period, entries.map((entry) => entry.date), now);
   let totalEntries = 0;
   let totalChars = 0;
+  let totalWords = 0;
   for (const entry of entries) {
     // Unparseable dates are placeholders, not days the user wrote on.
     if (!isChartable(entry.date, now)) continue;
     const key = dateKey(entry.date);
-    const chars = entryChars(entry);
+    const { chars, words } = entryCounts(entry);
 
     const sum = totals.get(key);
     if (sum) {
@@ -212,9 +226,10 @@ export function computeStats(
     }
 
     const day = startOfDay(entry.date);
-    if (day < range.start || day > range.end) continue; // outside the period
+    if (!range || day < range.start || day > range.end) continue; // outside the period
     totalEntries += 1;
     totalChars += chars;
+    totalWords += words;
     const stat = days.get(key);
     if (stat) {
       stat.chars += chars;
@@ -227,14 +242,70 @@ export function computeStats(
   const ranking = [...days.values()]
     .sort((a, b) => b.chars - a.chars || (a.key < b.key ? 1 : -1))
     .slice(0, MAX_RANKING);
+  const written = [...totals.keys()].sort();
+  const firstWritten = written[0] ?? null;
 
   return {
     period,
+    range,
     totalEntries,
     totalChars,
+    totalWords,
+    daysWritten: days.size,
+    writableDays: range && firstWritten ? writableSpan(range, keyToDate(firstWritten), now) : 0,
+    streak: dayStreaks(written, dateKey(now)),
     averageChars: totalEntries > 0 ? totalChars / totalEntries : 0,
     bestDay: ranking[0] && ranking[0].chars > 0 ? ranking[0] : null,
     ranking,
-    timeline: buildTimeline(totals, range.start, range.end, format),
+    timeline: range ? buildTimeline(totals, range.start, range.end, format) : EMPTY_TIMELINE,
+    days: totals,
+    firstWritten,
   };
+}
+
+/** Days of `range` from `first` (if later than its start) to today (if earlier than its end). */
+function writableSpan(range: StatsRange, first: Date, now: Date): number {
+  const from = first > range.start ? first : range.start;
+  const today = startOfDay(now);
+  const to = today < range.end ? today : range.end;
+  return Math.max(0, daysBetween(from, to) + 1);
+}
+
+/**
+ * Runs of consecutive days in `keys` (sorted `YYYY-MM-DD`): the longest, and
+ * the one up to today. A run that reached yesterday still stands, since
+ * today can still be written.
+ */
+export function dayStreaks(keys: readonly string[], todayKey: string): StreakHistory {
+  let best: StreakHistory['best'] = null;
+  let run = 0;
+  let start = '';
+  let last = '';
+  for (const key of keys) {
+    if (key > todayKey) break;
+    if (last && dateKey(addDays(keyToDate(last), 1)) === key) run++;
+    else {
+      run = 1;
+      start = key;
+    }
+    last = key;
+    if (run > (best?.length ?? 0)) best = { length: run, start, end: key };
+  }
+  const yesterday = dateKey(addDays(keyToDate(todayKey), -1));
+  return { current: last === todayKey || last === yesterday ? run : 0, best };
+}
+
+/** Characters per day across the period, grouped by weekday, month, season or year. */
+export function writingPatterns(
+  stats: DiaryStats,
+  dimension: PatternDimension,
+  options: PatternOptions,
+  now: Date = new Date(),
+): Patterns | null {
+  const { range, firstWritten } = stats;
+  if (!range || !firstWritten) return null;
+  const today = dateKey(now);
+  return computePatterns(range, dimension, options, 'rate', (key) =>
+    key < firstWritten || key > today ? null : (stats.days.get(key) ?? { total: 0, count: 0 }),
+  );
 }

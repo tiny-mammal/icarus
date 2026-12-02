@@ -13,7 +13,7 @@
   import { dateFormat, fmt, i18n, languageList, languageName, systemLocale, t } from '../lib/i18n/index.svelte';
   import { LOCALES, LOCALE_NAMES, type Locale } from '../lib/i18n/locales';
   import { SOURCE_REPO, openExternal } from '../lib/external';
-  import { AUTO_LOCK_CHOICES, type AutoLockMinutes } from '../lib/config';
+  import { AUTO_LOCK_CHOICES, type AutoLockMinutes, type Hemisphere } from '../lib/config';
   import { install } from '../lib/install.svelte';
   import { PLATFORM_NAMES } from '../lib/user-agent';
   import { updates } from '../lib/updates.svelte';
@@ -75,6 +75,12 @@
   const weekStartOptions = $derived([
     { value: 1 as const, label: dateFormat({ weekday: 'long' }).format(new Date(2023, 0, 2)) }, // Monday
     { value: 0 as const, label: dateFormat({ weekday: 'long' }).format(new Date(2023, 0, 1)) }, // Sunday
+  ]);
+
+  const hemisphereOptions = $derived<SelectOption<Hemisphere>[]>([
+    { value: 'auto', label: t.settings.hemisphereAuto },
+    { value: 'north', label: t.settings.hemisphereNorth },
+    { value: 'south', label: t.settings.hemisphereSouth },
   ]);
 
   const searchOrderOptions = $derived([
@@ -234,6 +240,14 @@
           options={dateFormatOptions}
           onchange={(format) => app.setDateFormat(format)}
           label={t.settings.dateFormat}
+        />
+      </SettingsRow>
+      <SettingsRow label={t.settings.hemisphere} hint={t.settings.hemisphereHint}>
+        <Select
+          value={app.hemisphere}
+          options={hemisphereOptions}
+          onchange={(hemisphere) => app.setHemisphere(hemisphere)}
+          label={t.settings.hemisphere}
         />
       </SettingsRow>
     </SettingsSection>

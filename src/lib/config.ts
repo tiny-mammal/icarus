@@ -24,6 +24,18 @@ export async function setSavedWeekStart(weekStart: WeekStart): Promise<void> {
   await storage.setItem(STORE, 'weekStart', weekStart);
 }
 
+export type Hemisphere = 'auto' | 'north' | 'south';
+
+/** Hemisphere for seasonal statistics, detected from the device by default. */
+export async function getSavedHemisphere(): Promise<Hemisphere> {
+  const value = await storage.getItem<unknown>(STORE, 'hemisphere');
+  return value === 'north' || value === 'south' ? value : 'auto';
+}
+
+export async function setSavedHemisphere(hemisphere: Hemisphere): Promise<void> {
+  await storage.setItem(STORE, 'hemisphere', hemisphere);
+}
+
 /**
  * Whether native spell-check highlighting is on. Defaults to `true` — the OS
  * webview already underlines misspellings, so the user has to opt out.
