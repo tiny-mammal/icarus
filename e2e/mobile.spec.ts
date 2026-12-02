@@ -248,3 +248,28 @@ test('a back-to-top button returns a long feed and a long entry to the top', asy
   await page.locator('aside').getByRole('button', { name: 'Back to top' }).tap();
   await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+test('a format bar sits above the keyboard while typing the body', async ({ page }) => {
+  await startPlainDiary(page);
+  await page.getByRole('button', { name: /^New entry$/ }).click();
+  const toolbar = page.getByRole('toolbar', { name: 'Text format' });
+  await expect(toolbar).toBeHidden();
+
+  const body = page.locator('.ProseMirror');
+  await body.tap();
+  await expect(toolbar).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Heading' }).tap();
+  await page.getByRole('menuitemradio', { name: 'Heading 1' }).tap();
+  await page.keyboard.type('Morning');
+  await expect(body.locator('h1')).toHaveText('Morning');
+
+  await page.keyboard.press('Enter');
+  await toolbar.getByRole('button', { name: 'Bulleted list' }).tap();
+  await page.keyboard.type('Coffee');
+  await expect(body.locator('ul li')).toHaveText('Coffee');
+  await expect(toolbar.getByRole('button', { name: 'Bulleted list' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Leaving the body for the title hides it again.
+  await page.getByPlaceholder('Title', { exact: true }).tap();
+  await expect(toolbar).toBeHidden();
+});

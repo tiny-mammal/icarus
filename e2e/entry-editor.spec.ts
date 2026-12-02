@@ -75,3 +75,50 @@ test('a select at the bottom of Settings opens upwards and Escape closes only it
   await expect(settings).toBeVisible();
   await expect(format).toBeFocused();
 });
+
+test('selecting text opens a format menu for bold and heading levels', async ({ page }) => {
+  await startPlainDiary(page);
+  await page.getByRole('button', { name: 'New entry', exact: true }).click();
+  const body = page.locator('.ProseMirror');
+  const toolbar = page.getByRole('toolbar', { name: 'Text format' });
+  await body.click();
+  await page.keyboard.type('Dear diary');
+  // A caret alone doesn't call for it.
+  await expect(toolbar).toBeHidden();
+
+  await body.getByText('Dear diary').dblclick();
+  await expect(toolbar).toBeVisible();
+  const bold = toolbar.getByRole('button', { name: 'Bold' });
+  await expect(bold).toHaveAttribute('aria-pressed', 'false');
+  await bold.click();
+  await expect(body.locator('strong')).toHaveText('diary');
+  await expect(bold).toHaveAttribute('aria-pressed', 'true');
+  await expect(body).toBeFocused();
+
+  // Headings pick a level from a menu that opens above the button.
+  const heading = toolbar.getByRole('button', { name: 'Heading' });
+  const levels = page.getByRole('menu', { name: 'Heading' });
+  await heading.click();
+  await expect(levels.getByRole('menuitemradio', { name: 'Normal text' })).toHaveAttribute('aria-checked', 'true');
+  const menuBox = (await levels.boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual((await heading.boundingBox())!.y);
+  await levels.getByRole('menuitemradio', { name: 'Heading 2' }).click();
+  await expect(levels).toBeHidden();
+  await expect(body.locator('h2')).toHaveText('Dear diary');
+  await expect(body).toBeFocused();
+
+  // Escape closes only the menu, not the editor.
+  await heading.click();
+  await expect(levels.getByRole('menuitemradio', { name: 'Heading 2' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await expect(levels).toBeHidden();
+  await expect(body).toBeVisible();
+
+  await heading.click();
+  await levels.getByRole('menuitemradio', { name: 'Normal text' }).click();
+  await expect(body.locator('h2')).toHaveCount(0);
+
+  // Collapsing the selection puts it away.
+  await page.keyboard.press('End');
+  await expect(toolbar).toBeHidden();
+});

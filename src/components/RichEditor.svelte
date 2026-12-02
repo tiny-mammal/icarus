@@ -10,7 +10,7 @@
    * platform: the native one is disabled here and `Spellcheck` paints the
    * underlines instead.
    */
-  import { Editor } from '@tiptap/core';
+  import { Editor, posToDOMRect } from '@tiptap/core';
   import { EditorState } from '@tiptap/pm/state';
   import StarterKit from '@tiptap/starter-kit';
   import Placeholder from '@tiptap/extension-placeholder';
@@ -25,6 +25,17 @@
     type SpellHit,
   } from '../lib/spellcheck-extension';
   import SpellMenu from './SpellMenu.svelte';
+  import FormatBar from './FormatBar.svelte';
+  import {
+    activeFormats,
+    setHeading,
+    toggleFormat,
+    type ActiveFormats,
+    type HeadingLevel,
+    type TextFormatId,
+  } from '../lib/text-format';
+  import { viewport } from '../lib/viewport.svelte';
+  import { portal } from '../lib/actions';
   import { countVisible, indexAfterVisible } from '../lib/caret';
 
   let {
@@ -34,6 +45,8 @@
     focusAt = null,
     canUndo = $bindable(false),
     canRedo = $bindable(false),
+    formats = $bindable({}),
+    focused = $bindable(false),
   }: {
     value?: string;
     placeholder?: string;
@@ -47,6 +60,10 @@
     /** Whether the body's history has a step to undo / redo (read-only). */
     canUndo?: boolean;
     canRedo?: boolean;
+    /** Which text formats apply at the caret (read-only). */
+    formats?: ActiveFormats;
+    /** Whether the body has focus, i.e. the user is typing in it (read-only). */
+    focused?: boolean;
   } = $props();
 
   // For the editor's own undo / redo buttons. They leave focus where it was,
@@ -58,10 +75,56 @@
     editor?.commands.redo();
   }
 
-  function syncHistory(current: Editor) {
+  /** Toggle a text format at the selection, for the editor's format bar. */
+  export function format(id: TextFormatId) {
+    if (editor) toggleFormat(editor, id);
+  }
+  /** Turn the current block into a heading of `level` (0: normal text). */
+  export function heading(level: HeadingLevel) {
+    if (editor) setHeading(editor, level);
+  }
+
+  function syncState(current: Editor) {
     canUndo = current.can().undo();
     canRedo = current.can().redo();
+    formats = activeFormats(current);
+    placeSelectionMenu(current);
   }
+
+  // Desktop: a format menu floats over a text selection, once the mouse lets
+  // go of it. Phones get a bar above the keyboard instead (`EntryEditor`),
+  // which doesn't fight the system's own copy / paste menu.
+  let selecting = false;
+  let selectionMenu = $state<{ x: number; top: number; bottom: number } | null>(null);
+
+  function placeSelectionMenu(current: Editor) {
+    const { view, state } = current;
+    if (viewport.compact || selecting || state.selection.empty || !view.hasFocus()) {
+      selectionMenu = null;
+      return;
+    }
+    const rect = posToDOMRect(view, state.selection.from, state.selection.to);
+    selectionMenu = { x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom };
+  }
+
+  // Centred above the selection, kept inside the viewport, and below it when
+  // there is no room above. Measured once rendered, like `SpellMenu`.
+  let selectionMenuEl = $state<HTMLDivElement>();
+  let selectionMenuPos = $state<{ left: number; top: number } | null>(null);
+  $effect(() => {
+    const anchor = selectionMenu;
+    if (!anchor || !selectionMenuEl) {
+      selectionMenuPos = null;
+      return;
+    }
+    const { offsetWidth: width, offsetHeight: height } = selectionMenuEl;
+    const gap = 8;
+    const above = anchor.top - gap - height;
+    selectionMenuPos = {
+      left: Math.max(gap, Math.min(anchor.x - width / 2, window.innerWidth - width - gap)),
+      top: above >= gap ? above : anchor.bottom + gap,
+    };
+  });
 
   let editor = $state<Editor>();
   let menu = $state<{ hit: SpellHit; suggestions: string[] } | null>(null);
@@ -128,8 +191,34 @@
         lastValue = editor.storage.markdown.getMarkdown();
         value = lastValue;
       },
-      onTransaction: ({ editor }) => syncHistory(editor),
+      onTransaction: ({ editor }) => syncState(editor),
+      onFocus: ({ editor }) => {
+        focused = true;
+        placeSelectionMenu(editor);
+      },
+      onBlur: () => {
+        focused = false;
+        selectionMenu = null;
+      },
     });
+
+    const startSelecting = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      selecting = true;
+      selectionMenu = null;
+    };
+    const stopSelecting = () => {
+      if (!selecting) return;
+      selecting = false;
+      if (editor) placeSelectionMenu(editor);
+    };
+    // The menu stays with the text as the page scrolls.
+    const follow = () => {
+      if (selectionMenu && editor) placeSelectionMenu(editor);
+    };
+    node.addEventListener('pointerdown', startSelecting);
+    window.addEventListener('pointerup', stopSelecting);
+    window.addEventListener('scroll', follow, { capture: true, passive: true });
 
     const initialFocus = focusAt;
     if (initialFocus) {
@@ -142,6 +231,9 @@
 
     return {
       destroy() {
+        node.removeEventListener('pointerdown', startSelecting);
+        window.removeEventListener('pointerup', stopSelecting);
+        window.removeEventListener('scroll', follow, { capture: true });
         editor?.destroy();
         editor = undefined;
       },
@@ -159,7 +251,7 @@
     // undoing must never bring back the previous one's words.
     const { doc, plugins } = editor.state;
     editor.view.updateState(EditorState.create({ doc, plugins }));
-    syncHistory(editor);
+    syncState(editor);
     if (app.spellcheck) refreshSpellcheck(editor);
   });
 
@@ -216,6 +308,21 @@
 </script>
 
 <div use:editorHost class={className}></div>
+
+{#if selectionMenu && !menu}
+  <!-- Its corners follow the buttons' (radius + padding + border), so they nest evenly.
+    Out of the pane's stacking context, so it and its heading menu clear the top bar. -->
+  <div
+    use:portal
+    bind:this={selectionMenuEl}
+    class="fixed z-popover rounded-[calc(var(--radius-lg)+0.25rem+1px)] border border-slate bg-surface p-1 shadow-2xl shadow-black/50 {selectionMenuPos
+      ? ''
+      : 'invisible'}"
+    style="left: {selectionMenuPos?.left ?? 0}px; top: {selectionMenuPos?.top ?? 0}px;"
+  >
+    <FormatBar active={formats} onToggle={format} onHeading={heading} />
+  </div>
+{/if}
 
 {#if menu}
   <SpellMenu

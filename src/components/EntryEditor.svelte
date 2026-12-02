@@ -23,6 +23,9 @@
   import DatePicker from './DatePicker.svelte';
   import DayTracker from './DayTracker.svelte';
   import PaneSizeToggle from './PaneSizeToggle.svelte';
+  import FormatBar from './FormatBar.svelte';
+  import { viewport } from '../lib/viewport.svelte';
+  import type { ActiveFormats, HeadingLevel, TextFormatId } from '../lib/text-format';
 
   /**
    * The day pane in writing mode: the entry being written or revised, laid
@@ -38,9 +41,16 @@
     .then((module) => (RichEditor = module.default))
     .catch((err) => devError('EntryEditor: could not load the editor', err));
 
-  let body = $state<{ undo(): void; redo(): void }>();
+  let body = $state<{
+    undo(): void;
+    redo(): void;
+    format(id: TextFormatId): void;
+    heading(level: HeadingLevel): void;
+  }>();
   let canUndo = $state(false);
   let canRedo = $state(false);
+  let formats = $state<ActiveFormats>({});
+  let bodyFocused = $state(false);
 
   let saving = $state(false);
   let titleEl = $state<HTMLInputElement | null>(null);
@@ -183,6 +193,8 @@
         bind:this={body}
         bind:canUndo
         bind:canRedo
+        bind:formats
+        bind:focused={bodyFocused}
         bind:value={app.draftContent}
       />
     {:else}
@@ -190,6 +202,17 @@
       <div class="mt-4 w-full flex-1"></div>
     {/if}
   </div>
+
+  <!-- Phones: format buttons ride above the keyboard while the body is being
+    typed in. Desktop formats from a menu over the selection (RichEditor). -->
+  {#if viewport.compact && bodyFocused}
+    <FormatBar
+      class="border-t border-slate px-2 py-1"
+      active={formats}
+      onToggle={(id) => body?.format(id)}
+      onHeading={(level) => body?.heading(level)}
+    />
+  {/if}
 
   <footer
     class="flex items-center justify-end gap-2 border-t border-slate px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-[var(--pane-gutter)]"

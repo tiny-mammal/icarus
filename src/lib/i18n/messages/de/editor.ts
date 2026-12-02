@@ -38,6 +38,22 @@ export default {
   /** Stop underlining this misspelled word (menu item). */
   ignoreWord: 'Ignorieren',
 
+  /** The text format toolbar (phone bar over the keyboard, desktop menu over a selection). */
+  textFormat: 'Textformat',
+  formats: {
+    bold: 'Fett',
+    italic: 'Kursiv',
+    strike: 'Durchgestrichen',
+    heading: 'Überschrift',
+    paragraph: 'Normaler Text',
+    heading1: 'Überschrift 1',
+    heading2: 'Überschrift 2',
+    heading3: 'Überschrift 3',
+    bulletList: 'Aufzählung',
+    orderedList: 'Nummerierte Liste',
+    blockquote: 'Zitat',
+  },
+
   drafts: 'Entwürfe',
   savedDrafts: 'Gespeicherte Entwürfe',
   noDrafts: 'Noch keine Entwürfe.',
