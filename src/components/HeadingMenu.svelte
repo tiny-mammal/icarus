@@ -77,7 +77,7 @@
     <!-- Corners follow the items' (radius + padding + border), as in the selection menu. -->
     <div
       use:menu
-      class="group absolute bottom-full left-1/2 z-popover mb-2 w-48 -translate-x-1/2 origin-bottom rounded-[calc(var(--radius-lg)+0.25rem+1px)] border border-slate bg-surface p-1 shadow-2xl shadow-black/50
+      class="group absolute bottom-full left-1/2 z-popover mb-2 w-48 [transform:translateX(-50%)] origin-bottom rounded-[calc(var(--radius-lg)+0.25rem+1px)] border border-slate bg-surface p-1 shadow-2xl shadow-black/50
         data-[side=below]:top-full data-[side=below]:bottom-auto data-[side=below]:mt-2 data-[side=below]:mb-0 data-[side=below]:origin-top"
       transition:scale={{ duration: 130, start: 0.95, easing: cubicOut }}
       role="menu"
