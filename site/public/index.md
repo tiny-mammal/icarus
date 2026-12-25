@@ -19,7 +19,7 @@ Icarus is a free, open-source diary app for keeping a private diary over many ye
 ## Privacy
 
 - **Password encryption.** The diary and its drafts can be locked with a password. They are encrypted on the device, and without the password or the recovery key no one can read them.
-- **Local-first.** There is no account, no server that stores diaries, no sync service and no tracking. The desktop app saves the diary in a folder the user chooses. The Android app keeps it in its private app storage, excluded from cloud backups. The web app stores it in the browser's own storage on that device.
+- **Local-first.** There is no account, no server that stores diaries, no sync service and no tracking: the apps, the web app included, send nothing about you or your diary. This website counts visits and downloads anonymously, without cookies or identifiers. The desktop app saves the diary in a folder the user chooses. The Android app keeps it in its private app storage, excluded from cloud backups. The web app stores it in the browser's own storage on that device.
 - **Open format.** Entries are saved in the standard iCalendar (`.ics`) format, so a diary is never locked into Icarus.
 
 ## Good fit

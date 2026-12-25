@@ -7,7 +7,10 @@
 import { PLATFORM_NAMES, detectPlatform, isAppleMobile } from '../src/lib/user-agent';
 import { startPromoTracking } from './promo';
 import { fmt, strings } from './strings';
+import { startSiteTelemetry } from './site-events';
 
+// Before the promo tracker, which takes its tags off the URL.
+startSiteTelemetry();
 startPromoTracking();
 
 const platform = detectPlatform();

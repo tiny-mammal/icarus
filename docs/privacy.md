@@ -69,6 +69,17 @@ machine, and it doesn't touch old unencrypted backups you made earlier.
 
 In the browser, protection needs HTTPS or `localhost`.
 
+## The website
+
+The diary app sends nothing about you or your diary, in the browser (`/app/`)
+or installed. The public pages of icarus.4oli.com (the landing and download
+pages) count visits anonymously: the event (a visit, a minute's stay, a
+download), country, device class, page language and the site that linked here.
+There are no cookies or identifiers, and no IP address or user agent is stored.
+A few counts, such as the number of days visited, stay in the browser's
+`localStorage` so a return can be told from a first visit
+(`site/telemetry.ts`).
+
 ## Updates
 
 The apps never phone home unless you ask. Desktop can check for updates
