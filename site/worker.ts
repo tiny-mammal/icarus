@@ -8,9 +8,12 @@
  *    describes the current release.
  *  - `POST /api/promo-event` counts a step of the promo funnel
  *    (`site/promo-event.ts`).
+ *  - `POST /api/t` counts an anonymous visit event of the public site
+ *    (`site/telemetry-worker.ts`).
  */
 import { handlePromoEvent, type PromoDataset } from '@martinezharo/promo-funnel/worker';
 import { promoFunnel } from './promo-event';
+import { handleTelemetry, type TelemetryDataset } from './telemetry-worker';
 import { MANIFEST_KEY, isReleaseManifest, releasedAsset, type ReleaseManifest } from './releases';
 
 /** The slice of the R2 binding this Worker uses. */
@@ -35,6 +38,8 @@ interface Env {
   RELEASES: R2Bucket;
   /** The `promo_events` dataset, shared with the author's other sites. */
   PROMO_ANALYTICS: PromoDataset;
+  /** The `icarus_events` dataset: anonymous visits to the public site. */
+  TELEMETRY?: TelemetryDataset;
 }
 
 const DOWNLOAD_PREFIX = '/download/';
@@ -165,6 +170,7 @@ export default {
       return markdownHome(request, env);
     }
     if (url.pathname === '/api/promo-event') return handlePromoEvent(request, env.PROMO_ANALYTICS, promoFunnel);
+    if (url.pathname === '/api/t') return handleTelemetry(request, env.TELEMETRY);
     if (url.pathname.startsWith(DOWNLOAD_PREFIX)) {
       const id = url.pathname.slice(DOWNLOAD_PREFIX.length);
       if (id && !id.includes('/')) {
